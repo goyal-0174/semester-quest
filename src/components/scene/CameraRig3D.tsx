@@ -16,19 +16,22 @@ interface CameraRig3DProps {
 function computeCameraGoal(
   islands: SubjectIsland[],
   focusTarget: CameraFocusTarget,
+  aspect: number,
 ): { camPos: THREE.Vector3; targetPos: THREE.Vector3 } {
   if (focusTarget.kind === 'archipelago') {
+    const distance = aspect < 0.85 ? 50 : Math.max(37, Math.min(72, 92 / aspect))
+    const target = new THREE.Vector3(0, 1.5, 1)
     return {
-      camPos: new THREE.Vector3(0, 22, 36),
-      targetPos: new THREE.Vector3(0, -0.5, -5.5),
+      camPos: new THREE.Vector3(0, target.y + distance * 0.48, target.z + distance * 0.88),
+      targetPos: target,
     }
   }
 
   const island = islands.find((i) => i.id === focusTarget.subjectId)
   if (!island) {
     return {
-      camPos: new THREE.Vector3(0, 22, 36),
-      targetPos: new THREE.Vector3(0, -0.5, -5.5),
+      camPos: new THREE.Vector3(0, 29, 48),
+      targetPos: new THREE.Vector3(0, -0.5, 1),
     }
   }
 
@@ -79,17 +82,21 @@ export function CameraRig3D({
   motionPaused,
 }: CameraRig3DProps) {
   const controlsRef = useRef<OrbitControlsImpl>(null)
-  const { camera } = useThree()
+  const { camera, size } = useThree()
   const isGlidingRef = useRef(true)
-  const goalCamRef = useRef(new THREE.Vector3(0, 22, 36))
-  const goalTargetRef = useRef(new THREE.Vector3(0, -0.5, -5.5))
+  const goalCamRef = useRef(new THREE.Vector3(0, 23, 43))
+  const goalTargetRef = useRef(new THREE.Vector3(0, -0.5, 1))
 
   useEffect(() => {
-    const { camPos, targetPos } = computeCameraGoal(islands, focusTarget)
+    if (camera instanceof THREE.PerspectiveCamera) {
+      camera.fov = size.width < 700 && focusTarget.kind === 'archipelago' ? 90 : size.width < 700 ? 60 : 45
+      camera.updateProjectionMatrix()
+    }
+    const { camPos, targetPos } = computeCameraGoal(islands, focusTarget, size.width / Math.max(size.height, 1))
     goalCamRef.current.copy(camPos)
     goalTargetRef.current.copy(targetPos)
     isGlidingRef.current = true
-  }, [islands, focusTarget, focusNonce])
+  }, [islands, focusTarget, focusNonce, camera, size.width, size.height])
 
   useFrame((_, delta) => {
     if (!isGlidingRef.current || !controlsRef.current) return

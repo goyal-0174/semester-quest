@@ -3,6 +3,7 @@ import { Canvas } from '@react-three/fiber'
 import { CameraRig3D } from '@/components/scene/CameraRig3D'
 import { EnvironmentSky3D } from '@/components/scene/EnvironmentSky3D'
 import { SubjectIsland3D } from '@/components/scene/SubjectIsland3D'
+import { UniversityIsland3D } from '@/components/scene/UniversityIsland3D'
 import type {
   CameraFocusTarget,
   KnowledgeState3D,
@@ -22,6 +23,8 @@ interface ArchipelagoCanvasProps {
   onSelectIsland: (subjectId: SubjectId) => void
   onSelectBuilding: (subjectId: SubjectId, buildingId: string) => void
   onSelectObservatory: (subjectId: SubjectId) => void
+  onSelectUniversity: () => void
+  spotlightTarget: [number, number, number]
   onBackgroundClick: () => void
 }
 
@@ -41,6 +44,8 @@ export function ArchipelagoCanvas({
   onSelectIsland,
   onSelectBuilding,
   onSelectObservatory,
+  onSelectUniversity,
+  spotlightTarget,
   onBackgroundClick,
 }: ArchipelagoCanvasProps) {
   const focusedIslandId =
@@ -58,16 +63,16 @@ export function ArchipelagoCanvas({
         <Canvas
           shadows
           dpr={[1, 2]}
-          camera={{ position: [0, 22, 36], fov: 44, near: 0.2, far: 260 }}
+          camera={{ position: [0, 29, 48], fov: 45, near: 0.2, far: 260 }}
           onPointerMissed={() => onBackgroundClick()}
         >
-          {/* Vibrant daytime academic fantasy lighting */}
-          <ambientLight intensity={0.42} color="#E0F2FE" />
-          <hemisphereLight args={['#BAE6FD', '#15803D', 0.92]} />
+          {/* Warm, architectural daylight with restrained cool fill */}
+          <ambientLight intensity={0.56} color="#f0f3f4" />
+          <hemisphereLight args={['#d8e6f2', '#667769', 0.76]} />
 
           <directionalLight
             position={[24, 34, 22]}
-            intensity={1.95}
+            intensity={1.58}
             color="#FFFBEB"
             castShadow
             shadow-mapSize-width={2048}
@@ -105,6 +110,8 @@ export function ArchipelagoCanvas({
               onSelectObservatory={onSelectObservatory}
             />
           ))}
+
+          <UniversityIsland3D onOpen={onSelectUniversity} spotlightTarget={spotlightTarget} />
 
           <CameraRig3D
             islands={islands}
