@@ -1,0 +1,91 @@
+import { useMemo, useState } from 'react'
+import { ArrowLeft, BookOpen, Check, ChevronRight, Clock3, Lightbulb, Send, Sparkles, X } from 'lucide-react'
+import { KNOWLEDGE_STATE_3D_META, STAGE_LABELS } from '@/data/archipelagoData'
+import type { ChapterBuilding, SubjectIsland } from '@/types/archipelago'
+import { assessLearningAttempt, STAGE_ORDER } from '@/services/learningAssessment'
+import { createLearningContext, mockLearningProvider, type LearningMessage, type LearningStage } from '@/services/learningProvider'
+
+interface Props {
+  chapter: ChapterBuilding
+  island: SubjectIsland
+  onClose: () => void
+  onMilestoneCompleted: (chapterId: string, milestone: LearningStage) => void
+}
+
+const STAGE_NAME: Record<LearningStage, string> = { recall: 'Recall', teach_back: 'Teach-back', application: 'Application' }
+
+export function ChapterLearningWorkspace({ chapter, island, onClose, onMilestoneCompleted }: Props) {
+  const [stage, setStage] = useState<LearningStage>('recall')
+  const [unlocked, setUnlocked] = useState<LearningStage[]>(['recall'])
+  const [draft, setDraft] = useState('')
+  const [attempts, setAttempts] = useState<string[]>([])
+  const [hint, setHint] = useState<string | null>(null)
+  const [assessment, setAssessment] = useState<string | null>(null)
+  const [messages, setMessages] = useState<LearningMessage[]>([])
+  const [busy, setBusy] = useState(false)
+  const meta = KNOWLEDGE_STATE_3D_META[chapter.state]
+  const context = useMemo(() => createLearningContext(island, chapter, stage, attempts), [island, chapter, stage, attempts])
+  const prompt = stage === 'recall' ? chapter.learningPrompt.recallPrompt : stage === 'teach_back' ? chapter.learningPrompt.teachBackPrompt : chapter.learningPrompt.applicationPrompt
+
+  const submit = async () => {
+    const response = draft.trim()
+    if (response.length < 12 || busy) return
+    setBusy(true)
+    setDraft('')
+    setHint(null)
+    const result = assessLearningAttempt(chapter, stage, response)
+    setAssessment(result.feedback)
+    const reply = await mockLearningProvider.respondToStudent(response, context)
+    setMessages((current) => [...current, { id: `${Date.now()}-u`, role: 'student', text: response, stage }, { id: `${Date.now()}-a`, role: 'assistant', text: reply, stage }])
+    const nextIndex = STAGE_ORDER.indexOf(stage) + 1
+    if (result.passed) {
+      onMilestoneCompleted(chapter.id, stage)
+      if (nextIndex < STAGE_ORDER.length) setUnlocked((current) => current.includes(STAGE_ORDER[nextIndex]) ? current : [...current, STAGE_ORDER[nextIndex]])
+    }
+    setAttempts((current) => [...current, response])
+    setBusy(false)
+  }
+
+  const requestHint = async () => {
+    const response = draft.trim() || attempts.at(-1) || ''
+    if (!response) return
+    setHint(await mockLearningProvider.getProgressiveHint(context, response))
+  }
+
+  return (
+    <section aria-label={`${chapter.name} learning workspace`} className="absolute inset-0 z-40 overflow-y-auto bg-[#f6f8fb] text-slate-900">
+      <header className="sticky top-0 z-10 flex min-h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:px-7">
+        <div className="flex min-w-0 items-center gap-3">
+          <button onClick={onClose} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" aria-label="Return to the 3D island"><ArrowLeft className="h-4 w-4"/> <span className="hidden sm:inline">Return to world</span></button>
+          <span className="hidden h-7 w-px bg-slate-200 sm:block" />
+          <div className="min-w-0"><p className="m-0 truncate text-xs font-semibold uppercase tracking-wider text-slate-500">{island.name} <ChevronRight className="inline h-3 w-3"/> {chapter.shortCode}</p><h1 className="m-0 truncate text-lg font-bold text-slate-900">{chapter.name}</h1></div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2"><span className="hidden rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600 md:inline">{STAGE_LABELS[chapter.stage]}</span><button onClick={onClose} className="rounded-xl p-2 text-slate-500 hover:bg-slate-100" aria-label="Close workspace"><X className="h-5 w-5"/></button></div>
+      </header>
+      <div className="mx-auto grid max-w-[1600px] gap-5 p-4 md:p-6 xl:grid-cols-[250px_minmax(420px,1fr)_290px]">
+        <aside className="space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="m-0 text-xs font-semibold uppercase tracking-widest text-slate-400">Chapter workspace</p><h2 className="mb-1 mt-2 text-base font-bold">{chapter.name}</h2><p className="m-0 text-sm leading-relaxed text-slate-600">{chapter.topicSummary}</p><div className="mt-4 rounded-xl bg-slate-50 p-3"><p className="m-0 text-xs font-semibold text-slate-500">KNOWLEDGE STATE</p><p className="m-0 mt-1 text-sm font-semibold" style={{ color: meta.dotColor }}>{meta.label}</p></div></div>
+          <nav aria-label="Learning stages" className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm"><h2 className="m-0 px-2 py-1 text-xs font-bold uppercase tracking-widest text-slate-400">Learning stages</h2>{STAGE_ORDER.map((item, index) => { const available = unlocked.includes(item); const complete = STAGE_ORDER.indexOf(item) < unlocked.length - 1; return <button key={item} disabled={!available} onClick={() => { setStage(item); setHint(null); setAssessment(null) }} className={`mt-1 flex w-full items-center gap-3 rounded-xl p-3 text-left ${stage === item ? 'bg-indigo-50 text-indigo-800' : available ? 'text-slate-700 hover:bg-slate-50' : 'cursor-not-allowed text-slate-300'}`}><span className={`grid h-7 w-7 place-items-center rounded-full text-xs font-bold ${complete ? 'bg-emerald-100 text-emerald-700' : stage === item ? 'bg-indigo-600 text-white' : 'bg-slate-100'}`}>{complete ? <Check className="h-4 w-4"/> : index + 1}</span><span className="text-sm font-semibold">{STAGE_NAME[item]}</span></button> })}</nav>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="m-0 flex items-center gap-2 text-sm font-bold"><BookOpen className="h-4 w-4 text-indigo-600"/> Study notes & sources</h2><p className="mb-0 mt-2 text-sm text-slate-600">{chapter.recommendedActivity}</p><div className="mt-3 rounded-xl border border-dashed border-slate-200 p-3 text-xs leading-relaxed text-slate-500">No source documents selected yet. Add course readings when source integration is available.</div></div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="m-0 flex items-center gap-2 text-sm font-bold"><Clock3 className="h-4 w-4 text-indigo-600"/> Revision history</h2><p className="mb-0 mt-2 text-sm text-slate-600">Last assessed: {chapter.lastAssessed}</p><p className="mb-0 mt-1 text-sm text-slate-600">{chapter.attentionReason}</p></div>
+        </aside>
+        <section className="flex min-h-[620px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-100 px-5 py-4"><div className="flex items-center justify-between gap-3"><div><p className="m-0 text-xs font-semibold uppercase tracking-widest text-indigo-600">Learning companion · {STAGE_NAME[stage]}</p><h2 className="m-0 mt-1 text-lg font-bold">Think it through, then explain</h2></div><span className="rounded-full bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-800">Mock provider</span></div><p className="mb-0 mt-3 rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">{prompt}</p></div>
+          <div aria-live="polite" className="flex-1 space-y-3 overflow-y-auto p-5">
+            <div className="max-w-[90%] rounded-2xl rounded-tl-sm bg-indigo-50 p-4 text-sm leading-relaxed text-slate-700"><p className="m-0 font-semibold text-indigo-800">Learning companion</p><p className="mb-0 mt-1">Start with what you remember, even if it is incomplete. I’ll offer a follow-up prompt; the milestone check is a separate, transparent prototype heuristic.</p></div>
+            {messages.map((message) => <div key={message.id} className={`max-w-[90%] whitespace-pre-wrap rounded-2xl p-4 text-sm leading-relaxed ${message.role === 'student' ? 'ml-auto rounded-tr-sm bg-slate-100 text-slate-800' : 'rounded-tl-sm bg-indigo-50 text-slate-700'}`}><p className="m-0 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{message.role === 'student' ? 'Your response' : 'Mock companion'} · {STAGE_NAME[message.stage]}</p>{message.text}</div>)}
+            {assessment && <div role="status" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"><span className="font-semibold">Independent practice check: </span>{assessment}</div>}
+            {hint && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><span className="font-semibold">Progressive hint: </span>{hint}</div>}
+          </div>
+          <div className="border-t border-slate-100 p-4"><label htmlFor="chapter-response" className="mb-2 block text-xs font-semibold text-slate-600">Your response · hints unlock after an attempt</label><textarea id="chapter-response" rows={3} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void submit() }} placeholder="Explain the concept in your own words…" className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"/><div className="mt-2 flex flex-wrap items-center justify-between gap-2"><button onClick={() => void requestHint()} disabled={!draft.trim() && !attempts.length} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-40"><Lightbulb className="h-4 w-4 text-amber-600"/>Progressive hint</button><button onClick={() => void submit()} disabled={draft.trim().length < 12 || busy} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-40"><Send className="h-4 w-4"/>{busy ? 'Thinking…' : 'Send response'}</button></div><p className="mb-0 mt-2 text-[11px] text-slate-400">Prototype mode: messages are local only; no external AI or correctness grading is used.</p></div>
+        </section>
+        <aside className="space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="m-0 flex items-center gap-2 text-sm font-bold"><Sparkles className="h-4 w-4 text-indigo-600"/> Learning intelligence</h2><p className="mb-0 mt-1 text-xs text-slate-500">Sample data · update after meaningful practice</p><div className="mt-4 space-y-3">{[['Recall', chapter.recallScore, 'bg-emerald-500'], ['Explanation', chapter.explanationScore, 'bg-cyan-500'], ['Application', chapter.applicationScore, 'bg-violet-500']].map(([label, score, color]) => <div key={String(label)}><div className="mb-1 flex justify-between text-xs"><span className="font-semibold text-slate-600">{label}</span><span className="font-bold text-slate-800">{score === null ? 'Not assessed' : `${score}%`}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${color}`} style={{ width: `${score ?? 0}%` }}/></div></div>)}</div><div className="mt-4 border-t border-slate-100 pt-3"><p className="m-0 text-xs font-semibold uppercase tracking-wider text-slate-400">Delayed retention</p><p className="mb-0 mt-1 text-sm font-semibold text-slate-700">{chapter.nextReassessment}</p></div></div>
+          <div className="rounded-2xl border border-rose-100 bg-white p-4 shadow-sm"><h2 className="m-0 text-sm font-bold text-slate-800">Recurring friction</h2>{chapter.repeatedMistakes.length ? <ul className="mb-0 mt-2 space-y-2 pl-4 text-sm text-slate-600">{chapter.repeatedMistakes.map((mistake) => <li key={mistake}>{mistake}</li>)}</ul> : <p className="mb-0 mt-2 text-sm text-slate-500">No repeated mistakes recorded.</p>}</div>
+          <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 to-white p-4"><p className="m-0 text-xs font-bold uppercase tracking-widest text-indigo-600">Suggested next activity</p><p className="mb-0 mt-2 text-sm font-semibold leading-relaxed text-slate-700">{chapter.recommendedActivity}</p></div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-500"><p className="m-0 font-semibold text-slate-700">How progress works</p><p className="mb-0 mt-1">The practice heuristic evaluates your response separately from companion feedback. Prototype milestone rules will still need proper validated assessment before being used for real academic decisions.</p></div>
+        </aside>
+      </div>
+    </section>
+  )
+}
