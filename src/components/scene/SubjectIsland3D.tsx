@@ -7,7 +7,7 @@ import { IslandProps3D } from '@/components/scene/IslandProps3D'
 import { ObservatoryTower3D } from '@/components/scene/ObservatoryTower3D'
 import { WaterFeatures3D } from '@/components/scene/WaterFeatures3D'
 import { getSpotlightTarget } from '@/data/archipelagoData'
-import { getCliffTextureSet, getGrassTextureSet } from '@/three/proceduralTextures'
+import { usePolyhavenTextures } from '@/three/usePolyhavenTextures'
 import {
   buildIslandCliffGeometry,
   buildIslandTopGeometry,
@@ -49,23 +49,10 @@ export function SubjectIsland3D({
 
   const topGeo = useMemo(() => buildIslandTopGeometry(island), [island])
   const cliffGeo = useMemo(() => buildIslandCliffGeometry(island), [island])
-  const grassTex = useMemo(
-    () => getGrassTextureSet(island.theme.grassTop, island.theme.grassRim),
-    [island.theme.grassTop, island.theme.grassRim],
-  )
-  const cliffTex = useMemo(
-    () => getCliffTextureSet(island.theme.cliffLight, island.theme.cliffDark),
-    [island.theme.cliffLight, island.theme.cliffDark],
-  )
+  const surfaceTextures = usePolyhavenTextures()
 
   const spotlightTarget = useMemo(() => {
-    if (spotlightOverrideChapterId) {
-      const override = island.chapters.find(
-        (c) => c.id === spotlightOverrideChapterId,
-      )
-      if (override) return override
-    }
-    return getSpotlightTarget(island)
+    return getSpotlightTarget(island, spotlightOverrideChapterId)
   }, [island, spotlightOverrideChapterId])
 
   useFrame((state) => {
@@ -87,7 +74,10 @@ export function SubjectIsland3D({
   })
 
   const isFocused = focusedIslandId === island.id
-  const retainedChapters = island.chapters.filter((chapter) => chapter.state === 'solid').length
+  const startedChapters = island.chapters.filter((chapter) => chapter.stage > 0).length
+  const matchingChapters = stateFilter === 'all'
+    ? startedChapters
+    : island.chapters.filter((chapter) => chapter.state === stateFilter).length
 
   return (
     <group ref={floatGroupRef} position={island.worldPosition}>
@@ -103,10 +93,11 @@ export function SubjectIsland3D({
       >
         <meshStandardMaterial
           vertexColors
-          map={grassTex.map}
-          bumpMap={grassTex.bumpMap}
-          bumpScale={0.07}
-          roughness={0.86}
+          map={surfaceTextures.meadow.map}
+          normalMap={surfaceTextures.meadow.normalMap}
+          normalScale={[0.28, 0.28]}
+          roughnessMap={surfaceTextures.meadow.roughnessMap}
+          roughness={0.96}
         />
       </mesh>
 
@@ -122,10 +113,11 @@ export function SubjectIsland3D({
       >
         <meshStandardMaterial
           vertexColors
-          map={cliffTex.map}
-          bumpMap={cliffTex.bumpMap}
-          bumpScale={0.14}
-          roughness={0.92}
+          map={surfaceTextures.cliff.map}
+          normalMap={surfaceTextures.cliff.normalMap}
+          normalScale={[0.62, 0.62]}
+          roughnessMap={surfaceTextures.cliff.roughnessMap}
+          roughness={0.97}
         />
       </mesh>
 
@@ -167,7 +159,7 @@ export function SubjectIsland3D({
         onSelectObservatory={() => onSelectObservatory(island.id)}
       />
 
-      {/* Island nameplate badge visible at overview */}
+      {/* Calm subject nameplate remains visible while state filters are active. */}
       <Html
         position={[0, -5.8, island.radius * 0.55]}
         center
@@ -181,10 +173,10 @@ export function SubjectIsland3D({
             onSelectIsland(island.id)
           }}
           className={[
-            'pointer-events-auto min-w-[126px] rounded-xl border px-3 py-2 text-left shadow-lg backdrop-blur-md transition hover:-translate-y-0.5 hover:shadow-xl',
+            'pointer-events-auto min-w-[142px] rounded-lg border px-3 py-2 text-left shadow-md transition hover:-translate-y-0.5 hover:shadow-lg',
             isFocused
-              ? 'border-amber-300 bg-white text-slate-900 ring-2 ring-amber-200/70'
-              : 'border-white/80 bg-white/90 text-slate-900 hover:border-white',
+              ? 'border-emerald-800 bg-[#fffdf8] text-slate-900 ring-1 ring-emerald-800/20'
+              : 'border-stone-300 bg-[#fffdf8]/95 text-slate-900 hover:border-stone-400',
           ].join(' ')}
         >
           <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-tight">
@@ -192,7 +184,9 @@ export function SubjectIsland3D({
             {island.name.replace(' Island', '')}
           </span>
           <span className="ml-3.5 mt-0.5 block text-[10px] font-medium text-slate-600">
-            {retainedChapters} / {island.chapters.length} chapters retained
+            {stateFilter === 'all'
+              ? `${startedChapters} of ${island.chapters.length} started`
+              : `${matchingChapters} of ${island.chapters.length} match filter`}
           </span>
         </button>
       </Html>

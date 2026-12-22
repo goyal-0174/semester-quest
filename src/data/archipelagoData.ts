@@ -16,14 +16,14 @@ export const KNOWLEDGE_STATE_3D_META: Record<
   }
 > = {
   solid: {
-    label: 'Solid — Retained',
+    label: 'Solid — Demonstrated',
     badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-900',
     dotColor: '#10B981',
     summary:
       'Recall, teach-back, and delayed application verified; complete multi-storey structure with warm light.',
   },
   fading: {
-    label: 'Fading — Weakening',
+    label: 'Revisit — Weakening',
     badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-900',
     dotColor: '#D97706',
     summary:
@@ -61,29 +61,29 @@ const CORE_SUBJECT_ISLANDS: SubjectIsland[] = [
     discipline: 'Empirical Modelling & Statistical Inference',
     semesterLabel: 'Fall 2026 · Core Quantitative',
     detailLevel: 'benchmark',
-    worldPosition: [-21.5, 0.4, -12],
+    worldPosition: [-14.5, 0.4, -10],
     radius: 10.5,
     seed: 107,
     hasWaterfall: true,
     hasRiver: true,
-    observatoryLocalPos: [8.4, 0.65, -7.2],
+    observatoryLocalPos: [-7.8, 0.65, -5.8],
     theme: {
-      grassTop: '#24B45A',
-      grassRim: '#168743',
-      cliffLight: '#8E7B68',
-      cliffDark: '#594A3E',
-      waterTint: '#14C8E8',
-      waterFoam: '#E0F9FF',
-      accentPrimary: '#10B981',
-      accentSecondary: '#F59E0B',
-      flowerColors: ['#FF4D8D', '#FBBF24', '#38BDF8'],
+      grassTop: '#718164',
+      grassRim: '#53664E',
+      cliffLight: '#8C8170',
+      cliffDark: '#4B4842',
+      waterTint: '#7899A0',
+      waterFoam: '#DFE7E3',
+      accentPrimary: '#61775E',
+      accentSecondary: '#B9965F',
+      flowerColors: ['#A8AA91', '#B7AA91', '#97A9A4'],
     },
     motion: {
       bobSpeed: 0.44,
-      bobAmplitude: 0.28,
+      bobAmplitude: 0.08,
       driftSpeed: 0.21,
-      driftAmplitude: 0.14,
-      tiltAmplitude: 0.012,
+      driftAmplitude: 0.04,
+      tiltAmplitude: 0.003,
       phaseOffset: 0.4,
     },
     chapters: [
@@ -261,29 +261,29 @@ const CORE_SUBJECT_ISLANDS: SubjectIsland[] = [
     discipline: 'Incentives, Markets & Strategic Equilibrium',
     semesterLabel: 'Fall 2026 · Core Theory',
     detailLevel: 'standard',
-    worldPosition: [21.5, -1.2, -12],
+    worldPosition: [14.5, -1.2, -10],
     radius: 8.6,
     seed: 241,
     hasWaterfall: true,
     hasRiver: false,
-    observatoryLocalPos: [-6.8, 0.55, -5.8],
+    observatoryLocalPos: [7.8, 0.55, -5.8],
     theme: {
-      grassTop: '#16A394',
-      grassRim: '#0F766E',
-      cliffLight: '#C27E66',
-      cliffDark: '#7C4B3B',
-      waterTint: '#22D3EE',
-      waterFoam: '#ECFEFF',
-      accentPrimary: '#F97316',
-      accentSecondary: '#06B6D4',
-      flowerColors: ['#FB7185', '#FACC15', '#34D399'],
+      grassTop: '#687A62',
+      grassRim: '#4C6250',
+      cliffLight: '#8B796A',
+      cliffDark: '#4C4641',
+      waterTint: '#73959D',
+      waterFoam: '#E1E8E4',
+      accentPrimary: '#64796A',
+      accentSecondary: '#B29462',
+      flowerColors: ['#A8AA91', '#B7AA91', '#97A9A4'],
     },
     motion: {
       bobSpeed: 0.37,
-      bobAmplitude: 0.32,
+      bobAmplitude: 0.07,
       driftSpeed: 0.18,
-      driftAmplitude: 0.16,
-      tiltAmplitude: 0.014,
+      driftAmplitude: 0.035,
+      tiltAmplitude: 0.003,
       phaseOffset: 2.1,
     },
     chapters: [
@@ -438,29 +438,29 @@ const CORE_SUBJECT_ISLANDS: SubjectIsland[] = [
     discipline: 'Analysis, Linear Spaces & Optimization',
     semesterLabel: 'Fall 2026 · Foundations',
     detailLevel: 'standard',
-    worldPosition: [21.5, 1.3, 16],
+    worldPosition: [14.5, 1.3, 10],
     radius: 8.6,
     seed: 389,
     hasWaterfall: true,
     hasRiver: false,
-    observatoryLocalPos: [6.8, 0.55, -5.8],
+    observatoryLocalPos: [7.8, 0.55, 5.8],
     theme: {
-      grassTop: '#2563EB',
-      grassRim: '#1D4ED8',
-      cliffLight: '#7A79A8',
-      cliffDark: '#484770',
-      waterTint: '#38BDF8',
-      waterFoam: '#E0F2FE',
-      accentPrimary: '#8B5CF6',
-      accentSecondary: '#FBBF24',
-      flowerColors: ['#38BDF8', '#F472B6', '#FDE047'],
+      grassTop: '#6B7D72',
+      grassRim: '#4E6258',
+      cliffLight: '#827B70',
+      cliffDark: '#454844',
+      waterTint: '#6E909E',
+      waterFoam: '#E0E7E6',
+      accentPrimary: '#687B86',
+      accentSecondary: '#B3945F',
+      flowerColors: ['#A8AA91', '#B7AA91', '#97A9A4'],
     },
     motion: {
       bobSpeed: 0.41,
-      bobAmplitude: 0.3,
+      bobAmplitude: 0.07,
       driftSpeed: 0.19,
-      driftAmplitude: 0.15,
-      tiltAmplitude: 0.013,
+      driftAmplitude: 0.035,
+      tiltAmplitude: 0.003,
       phaseOffset: 4.3,
     },
     chapters: [
@@ -627,14 +627,14 @@ const macroeconomicsIsland: SubjectIsland = {
   discipline: 'National Output, Policy & Global Systems',
   semesterLabel: 'Fall 2026 · Core Theory',
   detailLevel: 'standard',
-  worldPosition: [-21.5, -0.6, 16],
+  worldPosition: [-14.5, -0.6, 10],
   radius: 8.8,
   seed: 517,
-  observatoryLocalPos: [6.6, 0.65, -5.7],
+  observatoryLocalPos: [-7.8, 0.65, 5.8],
   theme: {
-    grassTop: '#3B8F78', grassRim: '#23685D', cliffLight: '#9A826A', cliffDark: '#57483F',
-    waterTint: '#38BDF8', waterFoam: '#E6F6FF', accentPrimary: '#E7A947', accentSecondary: '#58B9B1',
-    flowerColors: ['#F28E72', '#F0C46B', '#83B9A4'],
+    grassTop: '#758265', grassRim: '#53624B', cliffLight: '#8C8273', cliffDark: '#4C4944',
+    waterTint: '#76949A', waterFoam: '#DFE7E3', accentPrimary: '#9B8059', accentSecondary: '#73887E',
+    flowerColors: ['#A8AA91', '#B7AA91', '#97A9A4'],
   },
   chapters: macroSource.chapters.map((chapter, index) => {
     const [name, shortCode, topicSummary] = macroTopics[index]
@@ -680,15 +680,41 @@ export const INITIAL_SUBJECT_ISLANDS: SubjectIsland[] = [
   macroeconomicsIsland,
 ]
 
+/** An unstudied blueprint is never evidence of weak mastery or a revision need. */
+export function hasDemonstratedEvidence(chapter: ChapterBuilding): boolean {
+  return chapter.state !== 'dashed_ghost' && chapter.stage > 0 && [
+    chapter.recallScore,
+    chapter.explanationScore,
+    chapter.applicationScore,
+  ].some((score) => score !== null)
+}
+
+function meanDemonstratedScore(chapter: ChapterBuilding): number {
+  const scores = [chapter.recallScore, chapter.explanationScore, chapter.applicationScore]
+    .filter((score): score is number => score !== null)
+  return scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : 100
+}
+
 /**
- * Picks the highest-urgency chapter requiring revision on an island.
- * Returns null if all chapters are comfortably solid.
+ * Picks an evidence-bearing chapter for revision. Priority leads the ranking, with
+ * lower demonstrated assessment scores breaking close cases; unstudied blueprints
+ * remain a separate baseline-study path and can never hijack the observatory.
  */
-export function getSpotlightTarget(island: SubjectIsland): ChapterBuilding | null {
-  const candidates = island.chapters
-    .filter((ch) => ch.state === 'fading' || ch.state === 'under_construction')
-    .sort((a, b) => b.revisionPriority - a.revisionPriority)
-  return candidates[0] ?? null
+export function getSpotlightTarget(
+  island: SubjectIsland,
+  requestedChapterId?: string | null,
+): ChapterBuilding | null {
+  const eligible = island.chapters.filter(hasDemonstratedEvidence)
+  const requested = eligible.find((chapter) => chapter.id === requestedChapterId)
+  if (requested) return requested
+
+  return [...eligible].sort((a, b) => {
+    const scoreA = meanDemonstratedScore(a)
+    const scoreB = meanDemonstratedScore(b)
+    const needA = a.revisionPriority * 0.68 + (100 - scoreA) * 0.32
+    const needB = b.revisionPriority * 0.68 + (100 - scoreB) * 0.32
+    return needB - needA || scoreA - scoreB || b.revisionPriority - a.revisionPriority
+  })[0] ?? null
 }
 
 /**

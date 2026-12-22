@@ -31,14 +31,6 @@ export function WorldOverviewPage() {
   const selectedBuildingIsland = useMemo(() => selectedBuilding ? islands.find((island) => island.id === selectedBuilding.subjectId) ?? null : null, [islands, selectedBuilding])
   const observatoryIsland = useMemo(() => islands.find((island) => island.id === observatoryIslandId) ?? null, [islands, observatoryIslandId])
   const sessionChapter = useMemo(() => islands.flatMap((island) => island.chapters).find((chapter) => chapter.id === sessionChapterId) ?? null, [islands, sessionChapterId])
-  const spotlightTarget = useMemo<[number, number, number]>(() => {
-    const candidates = islands.flatMap((island) => island.chapters.map((chapter) => ({ island, chapter })))
-      .sort((a, b) => b.chapter.revisionPriority - a.chapter.revisionPriority)
-    const target = candidates[0]
-    if (!target) return [0, 0, 0]
-    return [target.island.worldPosition[0] + target.chapter.localPosition[0], target.island.worldPosition[1] + 2, target.island.worldPosition[2] + target.chapter.localPosition[2]]
-  }, [islands])
-
   const triggerFocus = (next: CameraFocusTarget) => {
     setFocusTarget(next)
     setFocusNonce((n) => n + 1)
@@ -71,6 +63,14 @@ export function WorldOverviewPage() {
   const handleSelectChapterFromObservatory = (chapter: ChapterBuilding) => handleOpenChapter(chapter)
   const handleMilestoneCompleted = (chapterId: string, milestone: 'recall' | 'teach_back' | 'application') => {
     setIslands((prev) => prev.map((island) => ({ ...island, chapters: island.chapters.map((chapter) => chapter.id === chapterId ? advanceChapterMilestone(chapter, milestone) : chapter) })))
+    const changedSubject = islands.find((island) => island.chapters.some((chapter) => chapter.id === chapterId))?.id
+    if (changedSubject) {
+      setSpotlightOverrides((prev) => {
+        const next = { ...prev }
+        delete next[changedSubject]
+        return next
+      })
+    }
   }
   const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   const scrollHome = () => { handleSelectArchipelago(); window.scrollTo({ top: 0, behavior: 'smooth' }) }
@@ -92,8 +92,6 @@ export function WorldOverviewPage() {
           onSelectIsland={handleSelectIsland}
           onSelectBuilding={handleSelectBuilding}
           onSelectObservatory={handleSelectObservatory}
-          onSelectUniversity={handleSelectArchipelago}
-          spotlightTarget={spotlightTarget}
           onBackgroundClick={() => { setSelectedBuildingId(null); setObservatoryIslandId(null); setSessionChapterId(null) }}
         /></div>
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-[#eaf0f7]/45 via-transparent to-[#dbe5ed]/15" />

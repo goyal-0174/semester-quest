@@ -19,7 +19,6 @@ export function WaterFeatures3D({
 }: WaterFeatures3DProps) {
   const riverShaderRef = useRef<THREE.ShaderMaterial>(null)
   const fallShaderRef = useRef<THREE.ShaderMaterial>(null)
-  const mistGroupRef = useRef<THREE.Group>(null)
 
   const riverGeometry = useMemo(() => {
     if (!island.hasRiver) return null
@@ -96,16 +95,16 @@ export function WaterFeatures3D({
           float streak1 = smoothstep(0.65, 0.95, sin((vUv.x * 7.0 + sin(vUv.y * 4.0 - uTime * 2.0) * 0.5) * 3.14159));
           float streak2 = smoothstep(0.75, 1.0, sin((vUv.y * 5.0 - uTime * 3.2) * 2.5));
           float edgeFoam = smoothstep(0.36, 0.5, abs(vUv.x - 0.5));
-          float foamMask = clamp(streak1 * 0.35 + streak2 * 0.4 + edgeFoam * 0.65 + flow * 0.08, 0.0, 1.0);
-          vec3 col = mix(uWater, uFoam, foamMask * 0.72);
-          gl_FragColor = vec4(col, 0.9);
+          float foamMask = clamp(streak1 * 0.24 + streak2 * 0.22 + edgeFoam * 0.38 + flow * 0.04, 0.0, 1.0);
+          vec3 col = mix(uWater, uFoam, foamMask * 0.48);
+          gl_FragColor = vec4(col, 0.76);
         }
       `,
     }),
     [island.theme.waterTint, island.theme.waterFoam],
   )
 
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
     if (motionPaused) return
     const dt = Math.min(delta, 0.05)
     if (riverShaderRef.current) {
@@ -113,14 +112,6 @@ export function WaterFeatures3D({
     }
     if (fallShaderRef.current) {
       fallShaderRef.current.uniforms.uTime.value += dt * 1.65
-    }
-    if (mistGroupRef.current) {
-      const t = state.clock.elapsedTime
-      mistGroupRef.current.children.forEach((child, idx) => {
-        const s = 0.85 + Math.sin(t * 2.1 + idx * 1.3) * 0.24
-        child.scale.setScalar(s)
-        child.position.y = Math.sin(t * 1.7 + idx) * 0.16
-      })
     }
   })
 
@@ -172,22 +163,6 @@ export function WaterFeatures3D({
             <shaderMaterial ref={fallShaderRef} args={[waterShaderArgs]} />
           </mesh>
 
-          {/* Animated spray mist puffs */}
-          <group ref={mistGroupRef} position={[0, -4.15, 0.4]}>
-            {[-0.45, 0, 0.48].map((mx, i) => (
-              <mesh key={i} position={[mx, 0, (i % 2) * 0.2]}>
-                <icosahedronGeometry args={[0.42, 1]} />
-                <meshStandardMaterial
-                  color="#E0F2FE"
-                  emissive="#BAE6FD"
-                  emissiveIntensity={0.35}
-                  transparent
-                  opacity={0.72}
-                  roughness={1}
-                />
-              </mesh>
-            ))}
-          </group>
         </group>
       )}
     </group>

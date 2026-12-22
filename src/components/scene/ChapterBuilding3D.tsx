@@ -3,6 +3,7 @@ import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { getStoneMasonryTextureSet, getTimberTextureSet } from '@/three/proceduralTextures'
+import { usePolyhavenTextures } from '@/three/usePolyhavenTextures'
 import type { ArchitectureType, ChapterBuilding, KnowledgeState3D } from '@/types/archipelago'
 
 interface ChapterBuilding3DProps {
@@ -16,11 +17,11 @@ interface ChapterBuilding3DProps {
 }
 
 const ARCH_ROOF_COLORS: Record<ArchitectureType, string> = {
-  library: '#059669',
-  laboratory: '#0284C7',
-  research_center: '#EA580C',
-  spire_tower: '#7C3AED',
-  modern_glass: '#0D9488',
+  library: '#5A625B',
+  laboratory: '#586B70',
+  research_center: '#687367',
+  spire_tower: '#6D6355',
+  modern_glass: '#587077',
 }
 
 function getWallAndRoofColors(
@@ -30,25 +31,25 @@ function getWallAndRoofColors(
   if (state === 'fading') {
     return {
       wall: '#B8B2A6',
-      trim: '#8A8478',
-      roof: '#7E8482',
-      windowColor: '#9CA3AF',
-      windowEmissive: '#78716C',
-      windowIntensity: 0.12,
+      trim: '#8F9188',
+      roof: '#737B78',
+      windowColor: '#88999A',
+      windowEmissive: '#716E5F',
+      windowIntensity: 0.035,
     }
   }
   return {
-    wall: '#FBF7EE',
-    trim: '#E2D4B7',
+    wall: '#E1DDD1',
+    trim: '#BDB8A9',
     roof: ARCH_ROOF_COLORS[arch],
-    windowColor: '#FEF08A',
-    windowEmissive: '#F59E0B',
-    windowIntensity: 0.85,
+    windowColor: '#789094',
+    windowEmissive: '#C5AC78',
+    windowIntensity: 0.1,
   }
 }
 
 /**
- * Ghost / Unstudied building (Stage 0) with translucent hologram & dashed wireframe edges.
+ * Unstudied blueprint, shown as a quiet architectural mass rather than a neon hologram.
  */
 function DashedGhostStructure({
   architecture,
@@ -89,11 +90,9 @@ function DashedGhostStructure({
       <mesh position={[0, boxDims[1] * 0.5 + 0.1, 0]}>
         <boxGeometry args={boxDims} />
         <meshStandardMaterial
-          color="#BAE6FD"
-          emissive="#38BDF8"
-          emissiveIntensity={hovered || isSelected ? 0.65 : 0.3}
+          color="#B8B9B2"
           transparent
-          opacity={0.22}
+          opacity={0.2}
           depthWrite={false}
         />
       </mesh>
@@ -101,9 +100,7 @@ function DashedGhostStructure({
       <mesh position={[0, roofH, 0]} rotation={[0, Math.PI / 4, 0]}>
         <coneGeometry args={[boxDims[0] * 0.72, 0.75, 4]} />
         <meshStandardMaterial
-          color="#7DD3FC"
-          emissive="#38BDF8"
-          emissiveIntensity={0.35}
+          color="#929A96"
           transparent
           opacity={0.2}
           depthWrite={false}
@@ -112,11 +109,11 @@ function DashedGhostStructure({
       {/* Dashed blueprint outline */}
       <lineSegments ref={lineRef} geometry={edgesGeo} position={[0, boxDims[1] * 0.5 + 0.1, 0]}>
         <lineDashedMaterial
-          color={hovered || isSelected ? '#FDE047' : '#7DD3FC'}
+          color={hovered || isSelected ? '#B28E55' : '#777E79'}
           dashSize={0.2}
           gapSize={0.14}
           transparent
-          opacity={0.92}
+          opacity={0.55}
         />
       </lineSegments>
     </group>
@@ -170,7 +167,7 @@ function ConstructionStructure({
       {/* Exposed upper framing beams */}
       <mesh position={[0, 0.28 + wallHeight + 0.38, 0]}>
         <boxGeometry args={[width * 0.94, 0.74, depth * 0.94]} />
-        <meshStandardMaterial color="#B45309" wireframe />
+          <meshStandardMaterial color="#81745F" wireframe transparent opacity={0.34} />
       </mesh>
 
       {/* Timber scaffolding poles */}
@@ -202,12 +199,12 @@ function ConstructionStructure({
       </mesh>
 
       {/* Warm work lantern */}
-      <mesh position={[width * 0.56, 2.26, depth * 0.56]}>
-        <sphereGeometry args={[0.1, 8, 8]} />
+        <mesh position={[width * 0.56, 2.26, depth * 0.56]}>
+          <sphereGeometry args={[0.07, 8, 8]} />
         <meshStandardMaterial
           color="#FBBF24"
           emissive="#F97316"
-          emissiveIntensity={1.4}
+          emissiveIntensity={0.12}
         />
       </mesh>
     </group>
@@ -224,27 +221,26 @@ function DevelopedStructure({
 }) {
   const { architecture, stage, state } = chapter
   const colors = getWallAndRoofColors(state, architecture)
-  const stone = useMemo(
-    () => getStoneMasonryTextureSet(colors.wall, '#9D937D'),
-    [colors.wall],
-  )
+  const { masonry } = usePolyhavenTextures()
 
   const floorCount = Math.max(1, stage - 1) // 1..4 distinct storeys
-  const floorHeight = architecture === 'spire_tower' ? 0.76 : 0.64
+  const floorHeight = architecture === 'spire_tower' ? 0.82 : 0.72
   const baseW =
     architecture === 'research_center'
-      ? 2.15
+      ? 2.5
       : architecture === 'spire_tower'
-        ? 1.28
+        ? 1.55
         : architecture === 'modern_glass'
-          ? 1.75
-          : 1.65
+          ? 2.0
+          : 2.1
   const baseD =
     architecture === 'research_center'
-      ? 1.55
+      ? 1.95
       : architecture === 'spire_tower'
-        ? 1.28
-        : 1.45
+        ? 1.5
+        : architecture === 'library'
+          ? 1.75
+          : 1.6
 
   const totalHeight = 0.24 + floorCount * floorHeight
 
@@ -271,21 +267,20 @@ function DevelopedStructure({
               <boxGeometry args={[w, floorHeight - 0.04, d]} />
               {isGlassDeck ? (
                 <meshStandardMaterial
-                  color={state === 'fading' ? '#94A3B8' : '#38BDF8'}
-                  emissive={state === 'fading' ? '#475569' : '#0284C7'}
-                  emissiveIntensity={state === 'fading' ? 0.08 : 0.28}
-                  roughness={0.22}
-                  metalness={0.35}
+                  color={state === 'fading' ? '#8D9894' : '#83999A'}
+                  roughness={0.3}
+                  metalness={0.12}
                   transparent
-                  opacity={0.88}
+                  opacity={0.72}
                 />
               ) : (
                 <meshStandardMaterial
-                  map={stone.map}
-                  bumpMap={stone.bumpMap}
-                  bumpScale={0.05}
+                  map={masonry.map}
+                  normalMap={masonry.normalMap}
+                  normalScale={[0.32, 0.32]}
+                  roughnessMap={masonry.roughnessMap}
                   color={colors.wall}
-                  roughness={0.82}
+                  roughness={0.9}
                 />
               )}
             </mesh>
@@ -327,7 +322,7 @@ function DevelopedStructure({
           {[-0.52, -0.18, 0.18, 0.52].map((cx, i) => (
             <mesh key={i} position={[cx, 0.42, 0]} castShadow>
               <cylinderGeometry args={[0.06, 0.07, 0.84, 8]} />
-              <meshStandardMaterial color="#FFFDF8" roughness={0.65} />
+              <meshStandardMaterial color="#D8D4C9" roughness={0.82} />
             </mesh>
           ))}
         </group>
@@ -346,11 +341,11 @@ function DevelopedStructure({
         <group position={[0, totalHeight, 0]}>
           <mesh position={[0, 0.26, 0]} castShadow>
             <sphereGeometry args={[baseW * 0.42, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
-            <meshStandardMaterial color={colors.roof} roughness={0.4} metalness={0.3} />
+            <meshStandardMaterial color={colors.roof} roughness={0.78} metalness={0.06} />
           </mesh>
           <mesh position={[0.45, 0.24, -0.3]} castShadow>
             <cylinderGeometry args={[0.1, 0.12, 0.55, 8]} />
-            <meshStandardMaterial color="#B45309" metalness={0.55} roughness={0.35} />
+            <meshStandardMaterial color="#81745F" metalness={0.12} roughness={0.65} />
           </mesh>
         </group>
       )}
@@ -365,9 +360,9 @@ function DevelopedStructure({
             <mesh position={[0, 1.52, 0]}>
               <octahedronGeometry args={[0.14, 0]} />
               <meshStandardMaterial
-                color="#FBBF24"
-                emissive="#F59E0B"
-                emissiveIntensity={1.1}
+                color="#B29B6D"
+                emissive="#A98B52"
+                emissiveIntensity={0.12}
               />
             </mesh>
           )}
@@ -385,18 +380,18 @@ function DevelopedStructure({
 
       {(architecture === 'library' || architecture === 'research_center') && (
         <group position={[0, totalHeight, 0]}>
-          <mesh position={[0, 0.44, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
-            <coneGeometry args={[baseW * 0.68, 0.88, 4]} />
-            <meshStandardMaterial color={colors.roof} roughness={0.58} />
+          <mesh position={[0, 0.1, 0]} castShadow receiveShadow>
+            <boxGeometry args={[baseW + 0.2, 0.2, baseD + 0.2]} />
+            <meshStandardMaterial color={colors.trim} roughness={0.88} />
           </mesh>
-          {stage >= 5 && (
-            <mesh position={[0, 0.96, 0]}>
-              <sphereGeometry args={[0.12, 10, 10]} />
-              <meshStandardMaterial
-                color="#FBBF24"
-                emissive="#F59E0B"
-                emissiveIntensity={0.95}
-              />
+          <mesh position={[0, 0.24, 0]} castShadow>
+            <boxGeometry args={[baseW * 0.91, 0.08, baseD * 0.9]} />
+            <meshStandardMaterial color={colors.roof} roughness={0.82} />
+          </mesh>
+          {architecture === 'research_center' && (
+            <mesh position={[0, 0.34, 0]}>
+              <boxGeometry args={[baseW * 0.42, 0.14, baseD * 0.5]} />
+              <meshStandardMaterial color="#829393" roughness={0.38} metalness={0.08} transparent opacity={0.62} />
             </mesh>
           )}
         </group>
@@ -416,14 +411,13 @@ export function ChapterBuilding3D({
   isSelected,
   isSpotlightTarget,
   isDimmed,
-  motionPaused,
   onSelect,
 }: ChapterBuilding3DProps) {
   const [hovered, setHovered] = useState(false)
   const liftGroupRef = useRef<THREE.Group>(null)
-  const dustRef = useRef<THREE.Group>(null)
+  const buildingRef = useRef<THREE.Group>(null)
 
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
     if (liftGroupRef.current) {
       const targetY = isSelected ? 0.28 : hovered ? 0.16 : 0
@@ -434,12 +428,33 @@ export function ChapterBuilding3D({
       )
     }
 
-    if (!motionPaused && dustRef.current && chapter.state === 'fading') {
-      const t = state.clock.elapsedTime
-      dustRef.current.rotation.y += dt * 0.28
-      dustRef.current.position.y = 1.4 + Math.sin(t * 1.1) * 0.18
-    }
   })
+
+  useEffect(() => {
+    buildingRef.current?.traverse((object) => {
+      const mesh = object as THREE.Mesh
+      if (!mesh.material) return
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      materials.forEach((material) => {
+        const colorMaterial = material as THREE.Material & { color?: THREE.Color; userData: Record<string, unknown> }
+        if (colorMaterial.userData.baseOpacity === undefined) {
+          colorMaterial.userData.baseOpacity = colorMaterial.opacity
+          if (colorMaterial.color) colorMaterial.userData.baseColor = colorMaterial.color.clone()
+        }
+        const baseOpacity = colorMaterial.userData.baseOpacity as number | undefined
+        if (baseOpacity !== undefined) {
+          colorMaterial.transparent = isDimmed || baseOpacity < 1
+          colorMaterial.opacity = baseOpacity * (isDimmed ? 0.32 : 1)
+          colorMaterial.depthWrite = !isDimmed && baseOpacity >= 1
+        }
+        if (colorMaterial.color && colorMaterial.userData.baseColor instanceof THREE.Color) {
+          colorMaterial.color.copy(colorMaterial.userData.baseColor)
+          if (isDimmed) colorMaterial.color.lerp(new THREE.Color('#92958F'), 0.66)
+        }
+        colorMaterial.needsUpdate = true
+      })
+    })
+  }, [isDimmed, chapter])
 
   const labelHeight =
     chapter.state === 'dashed_ghost'
@@ -471,14 +486,15 @@ export function ChapterBuilding3D({
         <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[1.38, 1.68, 32]} />
           <meshBasicMaterial
-            color={isSpotlightTarget ? '#FBBF24' : '#38BDF8'}
+            color={isSpotlightTarget ? '#B69A62' : '#708990'}
             transparent
-            opacity={isSpotlightTarget ? 0.9 : 0.75}
+            opacity={isSpotlightTarget ? 0.52 : 0.42}
           />
         </mesh>
       )}
 
-      <group ref={liftGroupRef} scale={isDimmed ? 0.9 : 1}>
+      <group ref={buildingRef}>
+        <group ref={liftGroupRef}>
         {chapter.state === 'dashed_ghost' && (
           <DashedGhostStructure
             architecture={chapter.architecture}
@@ -498,23 +514,7 @@ export function ChapterBuilding3D({
           <DevelopedStructure chapter={chapter} />
         )}
 
-        {/* Subtle atmospheric dust motes around fading buildings */}
-        {chapter.state === 'fading' && (
-          <group ref={dustRef} position={[0, 1.4, 0]}>
-            {[0, 1, 2, 3].map((i) => {
-              const a = (i / 4) * Math.PI * 2
-              return (
-                <mesh
-                  key={i}
-                  position={[Math.cos(a) * 1.15, (i % 2) * 0.4, Math.sin(a) * 1.15]}
-                >
-                  <sphereGeometry args={[0.07, 6, 6]} />
-                  <meshBasicMaterial color="#D6D3D1" transparent opacity={0.45} />
-                </mesh>
-              )
-            })}
-          </group>
-        )}
+        </group>
       </group>
 
       {/* Mandatory always-visible camera-facing chapter nameplate above building */}

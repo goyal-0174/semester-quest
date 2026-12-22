@@ -3,7 +3,6 @@ import { Canvas } from '@react-three/fiber'
 import { CameraRig3D } from '@/components/scene/CameraRig3D'
 import { EnvironmentSky3D } from '@/components/scene/EnvironmentSky3D'
 import { SubjectIsland3D } from '@/components/scene/SubjectIsland3D'
-import { UniversityIsland3D } from '@/components/scene/UniversityIsland3D'
 import type {
   CameraFocusTarget,
   KnowledgeState3D,
@@ -23,8 +22,6 @@ interface ArchipelagoCanvasProps {
   onSelectIsland: (subjectId: SubjectId) => void
   onSelectBuilding: (subjectId: SubjectId, buildingId: string) => void
   onSelectObservatory: (subjectId: SubjectId) => void
-  onSelectUniversity: () => void
-  spotlightTarget: [number, number, number]
   onBackgroundClick: () => void
 }
 
@@ -44,8 +41,6 @@ export function ArchipelagoCanvas({
   onSelectIsland,
   onSelectBuilding,
   onSelectObservatory,
-  onSelectUniversity,
-  spotlightTarget,
   onBackgroundClick,
 }: ArchipelagoCanvasProps) {
   const focusedIslandId =
@@ -110,8 +105,6 @@ export function ArchipelagoCanvas({
               onSelectObservatory={onSelectObservatory}
             />
           ))}
-
-          <UniversityIsland3D onOpen={onSelectUniversity} spotlightTarget={spotlightTarget} />
 
           <CameraRig3D
             islands={islands}

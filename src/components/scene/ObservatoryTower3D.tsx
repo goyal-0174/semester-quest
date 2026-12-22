@@ -3,8 +3,8 @@ import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { TwinTailedCat3D } from '@/components/scene/TwinTailedCat3D'
-import { getStoneMasonryTextureSet } from '@/three/proceduralTextures'
-import { buildOutcropGeometry } from '@/three/terrainGeometry'
+import { buildOutcropGeometry, sampleTerrainHeight } from '@/three/terrainGeometry'
+import { usePolyhavenTextures } from '@/three/usePolyhavenTextures'
 import type { ChapterBuilding, SubjectIsland, Vec3 } from '@/types/archipelago'
 
 interface ObservatoryTower3DProps {
@@ -31,12 +31,11 @@ export function ObservatoryTower3D({
   const [hovered, setHovered] = useState(false)
   const turretYawRef = useRef<THREE.Group>(null)
   const scopePitchRef = useRef<THREE.Group>(null)
-  const crystalRingRef = useRef<THREE.Group>(null)
   const beamShaderRef = useRef<THREE.ShaderMaterial>(null)
 
   const [ox, oy, oz] = island.observatoryLocalPos
 
-  const stoneTex = useMemo(() => getStoneMasonryTextureSet('#C7B9D9', '#6D5B87'), [])
+  const { masonry } = usePolyhavenTextures()
   const outcropGeo = useMemo(
     () =>
       buildOutcropGeometry(
@@ -67,7 +66,7 @@ export function ObservatoryTower3D({
   }, [ox, oz])
 
   const telescopeWorldLocalOrigin = useMemo(
-    () => new THREE.Vector3(ox, oy + 5.15, oz),
+    () => new THREE.Vector3(ox, oy + 5.3, oz),
     [ox, oy, oz],
   )
 
@@ -76,7 +75,9 @@ export function ObservatoryTower3D({
     if (!targetChapter) return null
     const targetPos = new THREE.Vector3(
       targetChapter.localPosition[0],
-      targetChapter.localPosition[1] + 1.15,
+      targetChapter.localPosition[1] +
+        sampleTerrainHeight(island, targetChapter.localPosition[0], targetChapter.localPosition[2]) +
+        Math.max(1.35, targetChapter.stage * 0.46),
       targetChapter.localPosition[2],
     )
     const delta = new THREE.Vector3().subVectors(
@@ -88,18 +89,18 @@ export function ObservatoryTower3D({
     const yaw = Math.atan2(delta.x, delta.z)
     const pitch = -Math.atan2(delta.y, horizDist)
     const dirNorm: Vec3 = [delta.x / dist, delta.y / dist, delta.z / dist]
-    return { dist, yaw, pitch, dirNorm }
-  }, [targetChapter, telescopeWorldLocalOrigin])
+    return { dist: Math.max(0.5, dist - 2.47), yaw, pitch, dirNorm }
+  }, [island, targetChapter, telescopeWorldLocalOrigin])
 
   const beamShaderArgs = useMemo(
     () => ({
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       side: THREE.DoubleSide,
       uniforms: {
         uTime: { value: 0 },
-        uColor: { value: new THREE.Color('#FBBF24') },
+        uColor: { value: new THREE.Color('#C5A66C') },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -124,8 +125,8 @@ export function ObservatoryTower3D({
           float along = smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
           vec3 viewDir = normalize(vViewPos);
           float fresnel = pow(abs(dot(vNormal, viewDir)), 1.4);
-          float shimmer = 0.85 + 0.15 * sin(vUv.y * 18.0 - uTime * 3.0);
-          float alpha = along * fresnel * shimmer * 0.42;
+          float shimmer = 0.96 + 0.04 * sin(vUv.y * 10.0 - uTime * 1.2);
+          float alpha = along * fresnel * shimmer * 0.18;
           gl_FragColor = vec4(uColor, alpha);
         }
       `,
@@ -158,16 +159,13 @@ export function ObservatoryTower3D({
 
     if (motionPaused) return
 
-    if (crystalRingRef.current) {
-      crystalRingRef.current.rotation.y += dt * 0.45
-    }
     if (beamShaderRef.current) {
       beamShaderRef.current.uniforms.uTime.value += dt
     }
   })
 
   const hasPriority = Boolean(targetMetrics)
-  const accentColor = hasPriority ? '#FBBF24' : '#38BDF8'
+  const accentColor = hasPriority ? '#C5A66C' : '#7F9697'
 
   return (
     <group position={[ox, oy, oz]}>
@@ -210,27 +208,29 @@ export function ObservatoryTower3D({
         <mesh position={[0, 1.9, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[1.28, 1.48, 3.2, 12]} />
           <meshStandardMaterial
-            map={stoneTex.map}
-            bumpMap={stoneTex.bumpMap}
-            bumpScale={0.08}
-            roughness={0.82}
+            map={masonry.map}
+            normalMap={masonry.normalMap}
+            normalScale={[0.35, 0.35]}
+            roughnessMap={masonry.roughnessMap}
+            roughness={0.92}
           />
         </mesh>
 
         {/* Stone corbel mid-ring */}
         <mesh position={[0, 3.55, 0]} castShadow>
           <cylinderGeometry args={[1.48, 1.28, 0.42, 12]} />
-          <meshStandardMaterial color="#9E8BB8" roughness={0.75} />
+          <meshStandardMaterial color="#9A9588" roughness={0.86} />
         </mesh>
 
         {/* Upper cylindrical tower drum */}
         <mesh position={[0, 4.95, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[1.18, 1.24, 2.45, 12]} />
           <meshStandardMaterial
-            map={stoneTex.map}
-            bumpMap={stoneTex.bumpMap}
-            bumpScale={0.08}
-            roughness={0.8}
+            map={masonry.map}
+            normalMap={masonry.normalMap}
+            normalScale={[0.35, 0.35]}
+            roughnessMap={masonry.roughnessMap}
+            roughness={0.92}
           />
         </mesh>
 
@@ -246,7 +246,7 @@ export function ObservatoryTower3D({
               castShadow
             >
               <boxGeometry args={[0.36, height, 0.28]} />
-              <meshStandardMaterial color="#B5A4CB" roughness={0.85} />
+              <meshStandardMaterial color="#9C978A" roughness={0.9} />
             </mesh>
           )
         })}
@@ -254,11 +254,11 @@ export function ObservatoryTower3D({
         {/* Upper parapet floor */}
         <mesh position={[0, 6.18, 0]} receiveShadow>
           <cylinderGeometry args={[1.16, 1.16, 0.14, 12]} />
-          <meshStandardMaterial color="#7C3AED" roughness={0.5} />
+          <meshStandardMaterial color="#77766D" roughness={0.84} />
         </mesh>
 
         {/* Spiral amethyst stone & arcane crystal rib wrapping the tower */}
-        <group ref={crystalRingRef}>
+        <group>
           {[0, 1, 2, 3].map((i) => {
             const angle = (i / 4) * Math.PI * 2
             return (
@@ -271,12 +271,13 @@ export function ObservatoryTower3D({
                 ]}
                 rotation={[0.3, -angle, 0.2]}
               >
-                <octahedronGeometry args={[0.24, 0]} />
+                <octahedronGeometry args={[0.17, 0]} />
                 <meshStandardMaterial
-                  color="#C084FC"
-                  emissive={hasPriority ? '#A855F7' : '#38BDF8'}
-                  emissiveIntensity={hovered || isSelected ? 1.5 : 0.95}
-                  roughness={0.25}
+                  color="#9B8968"
+                  metalness={0.22}
+                  emissive="#9B8968"
+                  emissiveIntensity={0.05}
+                  roughness={0.6}
                 />
               </mesh>
             )
@@ -297,7 +298,7 @@ export function ObservatoryTower3D({
         {(hovered || isSelected) && (
           <mesh position={[0, 0.48, 0]} rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[1.65, 1.95, 28]} />
-            <meshBasicMaterial color="#C084FC" transparent opacity={0.85} />
+          <meshBasicMaterial color="#B49A68" transparent opacity={0.42} />
           </mesh>
         )}
 
@@ -329,7 +330,7 @@ export function ObservatoryTower3D({
         {/* Brass mount ring */}
         <mesh rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[1.28, 0.08, 8, 24]} />
-          <meshStandardMaterial color="#D97706" metalness={0.75} roughness={0.28} />
+        <meshStandardMaterial color="#9C8053" metalness={0.42} roughness={0.48} />
         </mesh>
 
         {/* Pitching telescope tube */}
@@ -337,12 +338,12 @@ export function ObservatoryTower3D({
           {/* Main barrel */}
           <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.45]} castShadow>
             <cylinderGeometry args={[0.24, 0.18, 1.45, 12]} />
-            <meshStandardMaterial color="#1E3A8A" metalness={0.5} roughness={0.35} />
+            <meshStandardMaterial color="#596D75" metalness={0.3} roughness={0.46} />
           </mesh>
           {/* Brass collars */}
           <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 1.1]}>
             <cylinderGeometry args={[0.28, 0.25, 0.2, 12]} />
-            <meshStandardMaterial color="#F59E0B" metalness={0.75} roughness={0.25} />
+            <meshStandardMaterial color="#AF9362" metalness={0.45} roughness={0.43} />
           </mesh>
           {/* Illuminated objective lens */}
           <mesh position={[0, 0, 1.22]}>
@@ -350,7 +351,7 @@ export function ObservatoryTower3D({
             <meshStandardMaterial
               color={accentColor}
               emissive={accentColor}
-              emissiveIntensity={1.9}
+              emissiveIntensity={0.18}
             />
           </mesh>
 
@@ -362,14 +363,14 @@ export function ObservatoryTower3D({
                 rotation={[Math.PI / 2, 0, 0]}
               >
                 <cylinderGeometry
-                  args={[0.24, 1.65, targetMetrics.dist, 24, 1, true]}
+                  args={[0.46, 0.075, targetMetrics.dist, 24, 1, true]}
                 />
                 <shaderMaterial ref={beamShaderRef} args={[beamShaderArgs]} />
               </mesh>
               <pointLight
                 position={[0, 0, targetMetrics.dist - 0.6]}
-                color="#FBBF24"
-                intensity={7.5}
+                color="#C5A66C"
+                intensity={1.6}
                 distance={7}
                 decay={1.8}
               />

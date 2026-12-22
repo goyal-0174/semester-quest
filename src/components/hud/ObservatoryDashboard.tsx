@@ -9,6 +9,7 @@ import {
 import {
   KNOWLEDGE_STATE_3D_META,
   STAGE_LABELS,
+  hasDemonstratedEvidence,
   getSpotlightTarget,
 } from '@/data/archipelagoData'
 import type { ChapterBuilding, SubjectIsland } from '@/types/archipelago'
@@ -38,8 +39,12 @@ export function ObservatoryDashboard({
   const sortedByPriority = [...island.chapters].sort(
     (a, b) => b.revisionPriority - a.revisionPriority,
   )
+  const eligibleIds = new Set(island.chapters.filter(hasDemonstratedEvidence).map((chapter) => chapter.id))
   const defaultPriority = getSpotlightTarget(island)
-  const trackedId = activeSpotlightId ?? defaultPriority?.id ?? null
+  const trackedId = eligibleIds.has(activeSpotlightId ?? '')
+    ? activeSpotlightId
+    : defaultPriority?.id ?? null
+  const trackedChapter = island.chapters.find((chapter) => chapter.id === trackedId) ?? null
 
   return (
     <aside
@@ -81,9 +86,9 @@ export function ObservatoryDashboard({
             </span>
           </div>
           <p className="m-0 mt-1 text-xs leading-relaxed text-slate-200">
-            {defaultPriority
-              ? `Urgent spotlight on ${defaultPriority.name}: ${defaultPriority.attentionReason}`
-              : 'All chapters are solidly retained. Observatory resting in blue idle mode.'}
+            {trackedChapter
+              ? `${activeSpotlightId === trackedId ? 'Spotlight directed to' : 'Priority spotlight on'} ${trackedChapter.name}: ${trackedChapter.attentionReason}`
+              : 'No assessed chapters yet. Complete a baseline recall to establish the first evidence-based target.'}
           </p>
         </div>
 
@@ -92,6 +97,7 @@ export function ObservatoryDashboard({
           {sortedByPriority.map((chapter) => {
             const meta = KNOWLEDGE_STATE_3D_META[chapter.state]
             const isTracked = trackedId === chapter.id
+            const hasEvidence = hasDemonstratedEvidence(chapter)
 
             return (
               <div
@@ -119,17 +125,18 @@ export function ObservatoryDashboard({
 
                   <button
                     type="button"
-                    onClick={() => onPointSpotlight(chapter.id)}
-                    title="Aim Observatory telescope and golden spotlight at this building"
+                    onClick={() => hasEvidence && onPointSpotlight(chapter.id)}
+                    disabled={!hasEvidence}
+                    title={hasEvidence ? 'Aim Observatory telescope and golden spotlight at this building' : 'Complete an assessment before spotlighting this chapter'}
                     className={cn(
-                      'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition',
+                      'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40',
                       isTracked
                         ? 'border-amber-300 bg-amber-400 text-slate-950'
                         : 'border-white/25 bg-white/10 text-slate-100 hover:border-amber-300',
                     )}
                   >
                     <Crosshair className="h-3 w-3" aria-hidden="true" />
-                    <span>{isTracked ? 'Lit' : 'Spotlight'}</span>
+                    <span>{isTracked ? 'Lit' : hasEvidence ? 'Spotlight' : 'Needs evidence'}</span>
                   </button>
                 </div>
 
