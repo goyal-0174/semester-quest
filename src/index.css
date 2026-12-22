@@ -1,0 +1,609 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --color-ivory: #faf6ed;
+  --color-ivory-card: #fffdf8;
+  --color-parchment: #f2ebdc;
+  --color-forest: #1e4d3b;
+  --color-forest-deep: #15382a;
+  --color-sage: #5c8064;
+  --color-sage-soft: #e3ece4;
+  --color-pastel-blue: #cfe2ee;
+  --color-slate-blue: #2e526b;
+  --color-gold: #c89b3c;
+  --color-gold-soft: #f6ebd1;
+  --color-ink: #1b2a22;
+  --color-ink-muted: #495c51;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --sq-ivory: #faf6ed;
+    --sq-ivory-card: #fffdf8;
+    --sq-parchment: #f2ebdc;
+    --sq-forest: #1e4d3b;
+    --sq-forest-deep: #15382a;
+    --sq-sage: #5c8064;
+    --sq-sage-soft: #e3ece4;
+    --sq-pastel-blue: #cfe2ee;
+    --sq-slate-blue: #2e526b;
+    --sq-gold: #c89b3c;
+    --sq-gold-soft: #f6ebd1;
+    --sq-ink: #1b2a22;
+    --sq-ink-muted: #495c51;
+    --sq-border: #b8c7b9;
+    --sq-border-strong: #6e8573;
+    --sq-shadow-iso: 0 1px 0 #d8d2c3, 4px 6px 0 #e7e0d0, 0 14px 28px -12px rgb(27 42 34 / 0.12);
+    --sq-shadow-iso-sm: 0 1px 0 #d8d2c3, 3px 4px 0 #e7e0d0;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-block-size: 100dvh;
+    background-color: var(--sq-ivory);
+    background-image:
+      radial-gradient(circle at 12% 10%, rgb(207 226 238 / 0.42), transparent 36rem),
+      radial-gradient(circle at 88% 18%, rgb(227 236 228 / 0.6), transparent 34rem),
+      linear-gradient(to right, rgb(30 77 59 / 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(30 77 59 / 0.035) 1px, transparent 1px);
+    background-size: auto, auto, 32px 32px, 32px 32px;
+    color: var(--sq-ink);
+    font-family: var(--font-sans);
+    line-height: 1.55;
+    text-align: start;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    color: var(--sq-ink);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :where(a:any-link, button, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--sq-forest);
+    outline-offset: 3px;
+  }
+}
+
+/* Visually hidden utility keeping focusable skip links visible when focused */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  inline-size: 1px !important;
+  block-size: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 60;
+  padding-block: 0.6rem;
+  padding-inline: 1rem;
+  border-radius: 0.75rem;
+  background-color: var(--sq-forest);
+  color: var(--sq-ivory-card);
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--sq-shadow-iso-sm);
+}
+
+/* Soft-isometric paper elevation */
+.iso-surface {
+  background-color: var(--sq-ivory-card);
+  border: 1px solid var(--sq-border);
+  box-shadow: var(--sq-shadow-iso);
+}
+
+.iso-tile {
+  background-color: var(--sq-ivory-card);
+  border: 1px solid var(--sq-border);
+  box-shadow: var(--sq-shadow-iso-sm);
+}
+
+/* Responsive site navigation */
+.site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 40;
+  background-color: rgb(250 246 237 / 0.92);
+  backdrop-filter: blur(10px);
+  border-block-end: 1px solid var(--sq-border);
+}
+
+.header-inner > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.site-header.is-measuring * {
+  transition: none !important;
+}
+
+.site-header .menu-button {
+  anchor-name: --menu-button;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
+}
+
+.site-header .site-menu {
+  position: fixed;
+  inset: auto;
+  inset-block-start: 4.5rem;
+  inset-block-start: anchor(--menu-button bottom);
+  inset-inline-end: 1rem;
+  inline-size: min(82dvw, 20rem);
+  max-inline-size: calc(100dvw - 2rem);
+  block-size: fit-content;
+  max-block-size: calc(100dvh - 6rem);
+  margin-block-start: 0.5rem;
+  padding: 0.5rem;
+  overflow: auto;
+  border-radius: 1rem;
+  border: 1px solid var(--sq-border-strong);
+  background-color: var(--sq-ivory-card);
+  box-shadow: var(--sq-shadow-iso);
+}
+
+.site-header .site-menu::backdrop {
+  background-color: rgb(27 42 34 / 0.22);
+}
+
+.site-header.is-wide .menu-button {
+  display: none;
+}
+
+.site-header.is-wide .site-menu {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  inline-size: auto;
+  max-inline-size: none;
+  block-size: auto;
+  max-block-size: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.site-header.is-wide .site-menu::backdrop {
+  display: none;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.5rem;
+  padding-block: 0.45rem;
+  padding-inline: 0.875rem;
+  border-radius: 0.65rem;
+  color: var(--sq-ink-muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.nav-link:hover {
+  background-color: var(--sq-sage-soft);
+  color: var(--sq-forest-deep);
+}
+
+.nav-link[aria-current="page"] {
+  background-color: var(--sq-forest);
+  color: var(--sq-ivory-card);
+  font-weight: 600;
+}
+
+@supports not selector(:popover-open) {
+  .site-header:not(.is-wide) .site-menu:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Continuously Living Floating-Island World Animations
+   ========================================================================== */
+
+@keyframes sq-island-float {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(0, -5px, 0);
+  }
+  50% {
+    transform: translate3d(0, -9px, 0);
+  }
+  75% {
+    transform: translate3d(0, -4px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sq-island-drift {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  30% {
+    transform: translate3d(3px, -1px, 0) rotate(0.45deg);
+  }
+  65% {
+    transform: translate3d(-2.5px, 1px, 0) rotate(-0.4deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+
+@keyframes sq-shadow-breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+    opacity: 0.24;
+  }
+  50% {
+    transform: scale(0.92, 0.9);
+    opacity: 0.14;
+  }
+}
+
+@keyframes sq-cloud-drift {
+  0% {
+    transform: translate3d(-260px, 0, 0);
+  }
+  100% {
+    transform: translate3d(1460px, 0, 0);
+  }
+}
+
+@keyframes sq-sunbeam-shift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(18px, -8px, 0) scale(1.04);
+    opacity: 0.6;
+  }
+}
+
+@keyframes sq-water-shimmer {
+  0%,
+  100% {
+    transform: translate3d(-14px, 0, 0);
+    opacity: 0.48;
+  }
+  50% {
+    transform: translate3d(16px, 2px, 0);
+    opacity: 0.72;
+  }
+}
+
+@keyframes sq-water-ripple {
+  0% {
+    transform: scale(0.74);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.42;
+  }
+  80% {
+    opacity: 0.16;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+@keyframes sq-waterfall-stream {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -48;
+  }
+}
+
+@keyframes sq-mist-breath {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.72;
+  }
+}
+
+@keyframes sq-tree-sway {
+  0%,
+  100% {
+    transform: rotate(-1.5deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes sq-particle-float {
+  0% {
+    transform: translate3d(0, 12px, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.62;
+  }
+  75% {
+    opacity: 0.46;
+  }
+  100% {
+    transform: translate3d(18px, -26px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes sq-revisit-beacon {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.48;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.85;
+  }
+}
+
+@keyframes sq-revisit-halo {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.62;
+  }
+  70% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+}
+
+@keyframes sq-retained-glow {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes sq-fading-wisp {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translate3d(3px, -5px, 0);
+    opacity: 0.56;
+  }
+}
+
+/* Interactive building lift & focus styles (never interrupts parent island float) */
+.sq-building-group {
+  cursor: pointer;
+  outline: none;
+}
+
+.sq-building-lift {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+}
+
+.sq-building-group:hover .sq-building-lift,
+.sq-building-group:focus-visible .sq-building-lift {
+  transform: translate3d(0, -5px, 0);
+}
+
+.sq-building-group[data-selected="true"] .sq-building-lift {
+  transform: translate3d(0, -7px, 0);
+}
+
+.sq-building-group:focus-visible .sq-focus-ring {
+  opacity: 1;
+}
+
+.sq-building-group[data-dimmed="true"] .sq-building-lift {
+  opacity: 0.38;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .site-header:not(.is-wide) .site-menu {
+    opacity: 0;
+    translate: 0 -0.35rem;
+    transition:
+      opacity 160ms ease,
+      translate 160ms ease,
+      display 160ms ease,
+      overlay 160ms ease;
+    transition-behavior: allow-discrete;
+  }
+
+  .site-header:not(.is-wide) .site-menu:is(:popover-open, .\:popover-open) {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  @starting-style {
+    .site-header:not(.is-wide) .site-menu:is(:popover-open, .\:popover-open) {
+      opacity: 0;
+      translate: 0 -0.35rem;
+    }
+  }
+
+  .sq-island-float {
+    animation: sq-island-float var(--float-duration, 10s) ease-in-out var(--float-delay, 0s) infinite;
+    will-change: transform;
+  }
+
+  .sq-island-drift {
+    transform-origin: 0 0;
+    animation: sq-island-drift var(--drift-duration, 19s) ease-in-out var(--drift-delay, 0s) infinite;
+    will-change: transform;
+  }
+
+  .sq-island-shadow {
+    transform-box: fill-box;
+    transform-origin: center center;
+    animation: sq-shadow-breathe var(--shadow-duration, 10s) ease-in-out var(--float-delay, 0s) infinite;
+  }
+
+  .sq-cloud {
+    animation: sq-cloud-drift var(--cloud-duration, 60s) linear var(--cloud-delay, 0s) infinite;
+    will-change: transform;
+  }
+
+  .sq-sunbeam {
+    transform-box: fill-box;
+    transform-origin: center center;
+    animation: sq-sunbeam-shift 28s ease-in-out infinite;
+  }
+
+  .sq-water-band {
+    animation: sq-water-shimmer var(--water-duration, 15s) ease-in-out var(--water-delay, 0s) infinite;
+  }
+
+  .sq-water-ripple {
+    transform-box: fill-box;
+    transform-origin: center center;
+    animation: sq-water-ripple var(--ripple-duration, 11s) ease-out var(--ripple-delay, 0s) infinite;
+  }
+
+  .sq-waterfall-stream {
+    animation: sq-waterfall-stream 3.2s linear infinite;
+  }
+
+  .sq-mist-breath {
+    transform-box: fill-box;
+    transform-origin: center center;
+    animation: sq-mist-breath 4.8s ease-in-out infinite;
+  }
+
+  .sq-tree-sway {
+    transform-box: fill-box;
+    transform-origin: bottom center;
+    animation: sq-tree-sway var(--sway-duration, 6.5s) ease-in-out var(--sway-delay, 0s) infinite;
+  }
+
+  .sq-particle {
+    animation: sq-particle-float var(--particle-duration, 20s) ease-in-out var(--particle-delay, 0s) infinite;
+  }
+
+  .sq-revisit-beacon {
+    transform-box: fill-box;
+    transform-origin: center center;
+    animation: sq-revisit-beacon 4.2s ease-in-out infinite;
+  }
+
+  .sq-revisit-halo {
+    transform-box: fill-box;
+    transform-origin: center center;
+    animation: sq-revisit-halo 4.2s ease-out infinite;
+  }
+
+  .sq-retained-glow {
+    animation: sq-retained-glow 6.5s ease-in-out infinite;
+  }
+
+  .sq-fading-wisp {
+    animation: sq-fading-wisp 7.4s ease-in-out infinite;
+  }
+}
+
+/* User-controlled WCAG 2.2.2 motion pause */
+[data-motion="paused"] .sq-island-float,
+[data-motion="paused"] .sq-island-drift,
+[data-motion="paused"] .sq-island-shadow,
+[data-motion="paused"] .sq-cloud,
+[data-motion="paused"] .sq-sunbeam,
+[data-motion="paused"] .sq-water-band,
+[data-motion="paused"] .sq-water-ripple,
+[data-motion="paused"] .sq-waterfall-stream,
+[data-motion="paused"] .sq-mist-breath,
+[data-motion="paused"] .sq-tree-sway,
+[data-motion="paused"] .sq-particle,
+[data-motion="paused"] .sq-revisit-beacon,
+[data-motion="paused"] .sq-revisit-halo,
+[data-motion="paused"] .sq-retained-glow,
+[data-motion="paused"] .sq-fading-wisp {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .sq-building-lift {
+    transition: opacity 150ms ease;
+  }
+
+  .sq-building-group:hover .sq-building-lift,
+  .sq-building-group:focus-visible .sq-building-lift,
+  .sq-building-group[data-selected="true"] .sq-building-lift {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .iso-surface,
+  .iso-tile,
+  .site-header .site-menu {
+    box-shadow: none;
+    border: 2px solid CanvasText;
+  }
+
+  .nav-link[aria-current="page"] {
+    outline: 2px solid Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}
