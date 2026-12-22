@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BarChart3, Bell, CalendarDays, Compass, Home, Settings, Sparkles, X } from 'lucide-react'
+import { KnowledgeStateDock } from '@/components/hud/KnowledgeStateDock'
 import type { KnowledgeState3D, SubjectIsland } from '@/types/archipelago'
 
 interface Props {
@@ -30,9 +31,8 @@ export function HomepageHeader({ islands, motionPaused, stateFilter, onFilterCha
       {menu === 'notifications' && <div className="mt-3"><p className="m-0 text-sm text-slate-600">{pending ? `${pending} chapters need attention across your subjects.` : 'You are all caught up.'}</p><button onClick={() => { setMenu(null); onInsights() }} className="mt-3 text-xs font-bold text-indigo-700">Review learning insights →</button></div>}
       {menu === 'profile' && <div className="mt-3"><p className="m-0 text-sm font-semibold">Vani Goyal</p><p className="m-0 mt-1 text-xs text-slate-500">Fall 2026 · Learning workspace</p><p className="mb-0 mt-3 flex items-center gap-1.5 text-xs text-emerald-700"><Sparkles className="h-3.5 w-3.5"/>Personal learning profile</p></div>}
     </div>}
-    <div className="pointer-events-none absolute left-6 right-6 top-[5.5rem] z-10 mx-auto max-w-[1540px] md:left-12 md:right-12 md:top-[5.75rem]"><p className="m-0 max-w-[calc(100vw-3rem)] text-[clamp(1.45rem,3.15vw,3.05rem)] font-extrabold leading-[1.08] tracking-[-0.045em] text-[#12203b] drop-shadow-[0_1px_0_rgba(255,255,255,.6)] md:max-w-[34rem] xl:max-w-[64rem]">Your semester. Your knowledge. Your journey.</p><span className="mt-3 block h-[3px] w-16 rounded-full bg-amber-500/90"/><p className="m-0 mt-2 text-sm font-medium tracking-wide text-slate-700 md:text-base">Explore. Learn. Retain.</p></div>
-    <div aria-label="Filter chapter buildings by learning state" className="pointer-events-auto absolute left-6 top-[13.3rem] z-10 flex max-w-[calc(100vw-3rem)] gap-1.5 overflow-x-auto rounded-2xl border border-slate-300/90 bg-white/90 p-1.5 shadow-md backdrop-blur-md md:left-12 md:top-[16rem]">
-      {([['all', 'All states'], ['solid', 'Solid · demonstrated'], ['fading', 'Revisit'], ['under_construction', 'In progress'], ['dashed_ghost', 'Unstudied']] as const).map(([filter, label]) => <button key={filter} onClick={() => onFilterChange(filter)} aria-pressed={stateFilter === filter} className={`shrink-0 rounded-xl border px-3 py-1.5 text-[10px] font-semibold transition md:text-[11px] ${stateFilter === filter ? 'border-slate-900 bg-slate-900 text-white shadow-sm' : 'border-transparent bg-stone-50 text-slate-700 hover:border-stone-300 hover:bg-white'}`}>{label}</button>)}
+    <div className="pointer-events-none absolute inset-x-0 top-[5.25rem] z-[19] flex justify-end px-4 md:top-[5.35rem] md:px-8">
+      <KnowledgeStateDock stateFilter={stateFilter} onFilterChange={onFilterChange} />
     </div>
   </>
 }

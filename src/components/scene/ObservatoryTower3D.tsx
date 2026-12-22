@@ -206,7 +206,7 @@ export function ObservatoryTower3D({
       >
         {/* Lower stone masonry cylinder */}
         <mesh position={[0, 1.9, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[1.28, 1.48, 3.2, 12]} />
+          <cylinderGeometry args={[1.28, 1.48, 3.2, 48]} />
           <meshStandardMaterial
             map={masonry.map}
             normalMap={masonry.normalMap}
@@ -218,13 +218,13 @@ export function ObservatoryTower3D({
 
         {/* Stone corbel mid-ring */}
         <mesh position={[0, 3.55, 0]} castShadow>
-          <cylinderGeometry args={[1.48, 1.28, 0.42, 12]} />
+          <cylinderGeometry args={[1.48, 1.28, 0.42, 48]} />
           <meshStandardMaterial color="#9A9588" roughness={0.86} />
         </mesh>
 
         {/* Upper cylindrical tower drum */}
         <mesh position={[0, 4.95, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[1.18, 1.24, 2.45, 12]} />
+          <cylinderGeometry args={[1.18, 1.24, 2.45, 48]} />
           <meshStandardMaterial
             map={masonry.map}
             normalMap={masonry.normalMap}
@@ -253,44 +253,40 @@ export function ObservatoryTower3D({
 
         {/* Upper parapet floor */}
         <mesh position={[0, 6.18, 0]} receiveShadow>
-          <cylinderGeometry args={[1.16, 1.16, 0.14, 12]} />
+          <cylinderGeometry args={[1.16, 1.16, 0.14, 48]} />
           <meshStandardMaterial color="#77766D" roughness={0.84} />
         </mesh>
 
-        {/* Spiral amethyst stone & arcane crystal rib wrapping the tower */}
+        {/* Subtle dressed-stone buttresses reinforce the historic tower drum. */}
         <group>
           {[0, 1, 2, 3].map((i) => {
             const angle = (i / 4) * Math.PI * 2
             return (
               <mesh
                 key={i}
-                position={[
-                  Math.cos(angle) * 1.44,
-                  2.4 + i * 0.72,
-                  Math.sin(angle) * 1.44,
-                ]}
-                rotation={[0.3, -angle, 0.2]}
+                position={[Math.cos(angle) * 1.2, 4.1, Math.sin(angle) * 1.2]}
+                rotation={[0, -angle, 0]}
+                castShadow
               >
-                <octahedronGeometry args={[0.17, 0]} />
-                <meshStandardMaterial
-                  color="#9B8968"
-                  metalness={0.22}
-                  emissive="#9B8968"
-                  emissiveIntensity={0.05}
-                  roughness={0.6}
-                />
+                <boxGeometry args={[0.26, 4.15, 0.34]} />
+                <meshStandardMaterial map={masonry.map} normalMap={masonry.normalMap} roughnessMap={masonry.roughnessMap} color="#AAA394" normalScale={[0.32, 0.32]} roughness={0.92} />
               </mesh>
             )
           })}
         </group>
 
-        {/* Glowing arched violet/amber crystal window on tower front */}
-        <mesh position={[0, 4.75, 1.18]}>
-          <capsuleGeometry args={[0.24, 0.42, 6, 8]} />
+        {/* Recessed lantern slit with a restrained warm interior reflection. */}
+        <mesh position={[0, 4.75, 1.19]}>
+          <capsuleGeometry args={[0.28, 0.48, 6, 12]} />
+          <meshStandardMaterial color="#625E54" roughness={0.78} />
+        </mesh>
+        <mesh position={[0, 4.75, 1.23]}>
+          <capsuleGeometry args={[0.19, 0.36, 6, 12]} />
           <meshStandardMaterial
-            color={accentColor}
-            emissive={accentColor}
-            emissiveIntensity={1.25}
+            color="#738181"
+            emissive="#B49A68"
+            emissiveIntensity={hasPriority ? 0.16 : 0.04}
+            roughness={0.42}
           />
         </mesh>
 

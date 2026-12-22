@@ -4,6 +4,8 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { getStoneMasonryTextureSet, getTimberTextureSet } from '@/three/proceduralTextures'
 import { usePolyhavenTextures } from '@/three/usePolyhavenTextures'
+import { ArchitecturalWindow3D } from '@/components/scene/ArchitecturalWindow3D'
+import { PitchedAcademicRoof3D } from '@/components/scene/PitchedAcademicRoof3D'
 import type { ArchitectureType, ChapterBuilding, KnowledgeState3D } from '@/types/archipelago'
 
 interface ChapterBuilding3DProps {
@@ -293,24 +295,25 @@ function DevelopedStructure({
 
             {/* Windows on front & sides */}
             {[-w * 0.26, 0, w * 0.26].map((wx, wi) => (
-              <mesh key={wi} position={[wx, 0.02, d * 0.5 + 0.015]}>
-                <boxGeometry args={[0.18, floorHeight * 0.46, 0.03]} />
-                <meshStandardMaterial
-                  color={colors.windowColor}
-                  emissive={colors.windowEmissive}
-                  emissiveIntensity={colors.windowIntensity}
-                />
-              </mesh>
+              <ArchitecturalWindow3D
+                key={wi}
+                position={[wx, 0.02, d * 0.5 + 0.015]}
+                width={0.25}
+                height={floorHeight * 0.46}
+                frameColor={colors.trim}
+                glassColor={colors.windowColor}
+              />
             ))}
             {[-d * 0.24, d * 0.24].map((wz, wi) => (
-              <mesh key={`side-${wi}`} position={[w * 0.5 + 0.015, 0.02, wz]}>
-                <boxGeometry args={[0.03, floorHeight * 0.44, 0.18]} />
-                <meshStandardMaterial
-                  color={colors.windowColor}
-                  emissive={colors.windowEmissive}
-                  emissiveIntensity={colors.windowIntensity}
-                />
-              </mesh>
+              <ArchitecturalWindow3D
+                key={`side-${wi}`}
+                position={[w * 0.5 + 0.015, 0.02, wz]}
+                rotationY={Math.PI / 2}
+                width={0.23}
+                height={floorHeight * 0.44}
+                frameColor={colors.trim}
+                glassColor={colors.windowColor}
+              />
             ))}
           </group>
         )
@@ -340,7 +343,7 @@ function DevelopedStructure({
       {architecture === 'laboratory' && (
         <group position={[0, totalHeight, 0]}>
           <mesh position={[0, 0.26, 0]} castShadow>
-            <sphereGeometry args={[baseW * 0.42, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+            <sphereGeometry args={[baseW * 0.42, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
             <meshStandardMaterial color={colors.roof} roughness={0.78} metalness={0.06} />
           </mesh>
           <mesh position={[0.45, 0.24, -0.3]} castShadow>
@@ -353,12 +356,12 @@ function DevelopedStructure({
       {architecture === 'spire_tower' && (
         <group position={[0, totalHeight, 0]}>
           <mesh position={[0, 0.72, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
-            <coneGeometry args={[baseW * 0.62, 1.45, 4]} />
-            <meshStandardMaterial color={colors.roof} roughness={0.55} />
+            <coneGeometry args={[baseW * 0.62, 1.45, 12]} />
+            <meshStandardMaterial color={colors.roof} roughness={0.78} />
           </mesh>
           {stage >= 5 && (
             <mesh position={[0, 1.52, 0]}>
-              <octahedronGeometry args={[0.14, 0]} />
+              <sphereGeometry args={[0.085, 12, 8]} />
               <meshStandardMaterial
                 color="#B29B6D"
                 emissive="#A98B52"
@@ -380,19 +383,30 @@ function DevelopedStructure({
 
       {(architecture === 'library' || architecture === 'research_center') && (
         <group position={[0, totalHeight, 0]}>
-          <mesh position={[0, 0.1, 0]} castShadow receiveShadow>
-            <boxGeometry args={[baseW + 0.2, 0.2, baseD + 0.2]} />
-            <meshStandardMaterial color={colors.trim} roughness={0.88} />
-          </mesh>
-          <mesh position={[0, 0.24, 0]} castShadow>
-            <boxGeometry args={[baseW * 0.91, 0.08, baseD * 0.9]} />
-            <meshStandardMaterial color={colors.roof} roughness={0.82} />
-          </mesh>
-          {architecture === 'research_center' && (
-            <mesh position={[0, 0.34, 0]}>
-              <boxGeometry args={[baseW * 0.42, 0.14, baseD * 0.5]} />
-              <meshStandardMaterial color="#829393" roughness={0.38} metalness={0.08} transparent opacity={0.62} />
-            </mesh>
+          {architecture === 'library' ? (
+            <PitchedAcademicRoof3D
+              width={baseW + 0.22}
+              depth={baseD + 0.22}
+              height={0.78}
+              roofColor={colors.roof}
+              wallColor={colors.wall}
+              textures={masonry}
+            />
+          ) : (
+            <>
+              <mesh position={[0, 0.1, 0]} castShadow receiveShadow>
+                <boxGeometry args={[baseW + 0.2, 0.2, baseD + 0.2]} />
+                <meshStandardMaterial color={colors.trim} roughness={0.88} />
+              </mesh>
+              <mesh position={[0, 0.24, 0]} castShadow>
+                <boxGeometry args={[baseW * 0.91, 0.08, baseD * 0.9]} />
+                <meshStandardMaterial color={colors.roof} roughness={0.82} />
+              </mesh>
+              <mesh position={[0, 0.34, 0]}>
+                <boxGeometry args={[baseW * 0.42, 0.14, baseD * 0.5]} />
+                <meshStandardMaterial color="#829393" roughness={0.38} metalness={0.08} transparent opacity={0.62} />
+              </mesh>
+            </>
           )}
         </group>
       )}

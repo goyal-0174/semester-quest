@@ -42,9 +42,9 @@ export function getIslandEdgeRadius(
   baseRadius: number,
   seed: number,
 ): number {
-  const lobe1 = Math.sin(angle * 3 + seed * 0.4) * 0.11
-  const lobe2 = Math.cos(angle * 5 - seed * 0.9) * 0.065
-  const lobe3 = Math.sin(angle * 7 + seed * 1.7) * 0.035
+  const lobe1 = Math.sin(angle * 3 + seed * 0.4) * 0.075
+  const lobe2 = Math.cos(angle * 5 - seed * 0.9) * 0.045
+  const lobe3 = Math.sin(angle * 7 + seed * 1.7) * 0.022
   return baseRadius * (1 + lobe1 + lobe2 + lobe3)
 }
 
@@ -113,8 +113,8 @@ export function sampleTerrainHeight(
  * Generates the sculpted grassy top surface of a floating island with vertex colors.
  */
 export function buildIslandTopGeometry(island: SubjectIsland): THREE.BufferGeometry {
-  const rings = 28
-  const segs = 64
+  const rings = 48
+  const segs = 96
   const positions: number[] = []
   const colors: number[] = []
   const uvs: number[] = []
@@ -192,8 +192,8 @@ export function buildIslandTopGeometry(island: SubjectIsland): THREE.BufferGeome
  * Generates thick, craggy, layered rocky cliffs and deep tapered spires under the island.
  */
 export function buildIslandCliffGeometry(island: SubjectIsland): THREE.BufferGeometry {
-  const depthRings = 9
-  const segs = 64
+  const depthRings = 14
+  const segs = 96
   const maxDepth = island.detailLevel === 'benchmark' ? 5.6 : 4.5
 
   const positions: number[] = []
@@ -282,7 +282,7 @@ export function buildOutcropGeometry(
   lightHex = '#8E7B68',
   darkHex = '#594A3E',
 ): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(topRadius, 0.35, depth, 14, 5, false)
+  const geo = new THREE.CylinderGeometry(topRadius, 0.35, depth, 40, 12, false)
   const pos = geo.attributes.position
   const colors: number[] = []
   const cLight = new THREE.Color(lightHex)
