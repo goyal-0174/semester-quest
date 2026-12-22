@@ -44,7 +44,7 @@ export function ObservatoryDashboard({
   return (
     <aside
       aria-label={`${island.name} Observatory Intelligence`}
-      className="pointer-events-auto absolute bottom-3 right-3 top-24 z-30 flex w-[min(94vw,28rem)] flex-col overflow-hidden rounded-3xl border border-violet-300/60 bg-slate-950/88 text-white shadow-2xl backdrop-blur-lg sm:bottom-4 sm:right-4"
+      className="pointer-events-auto fixed bottom-3 right-3 top-24 z-30 flex w-[min(94vw,28rem)] flex-col overflow-hidden rounded-3xl border border-violet-300/60 bg-slate-950/88 text-white shadow-2xl backdrop-blur-lg sm:bottom-4 sm:right-4"
     >
       <div className="flex items-start justify-between gap-3 border-b border-white/15 bg-gradient-to-r from-violet-950/90 to-indigo-950/80 px-5 py-4">
         <div className="space-y-1">

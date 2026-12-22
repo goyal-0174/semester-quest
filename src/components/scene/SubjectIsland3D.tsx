@@ -87,6 +87,7 @@ export function SubjectIsland3D({
   })
 
   const isFocused = focusedIslandId === island.id
+  const retainedChapters = island.chapters.filter((chapter) => chapter.state === 'solid').length
 
   return (
     <group ref={floatGroupRef} position={island.worldPosition}>
@@ -180,13 +181,19 @@ export function SubjectIsland3D({
             onSelectIsland(island.id)
           }}
           className={[
-            'pointer-events-auto whitespace-nowrap rounded-full border px-3.5 py-1 text-xs font-bold tracking-wide shadow-lg backdrop-blur-sm transition',
+            'pointer-events-auto min-w-[126px] rounded-xl border px-3 py-2 text-left shadow-lg backdrop-blur-md transition hover:-translate-y-0.5 hover:shadow-xl',
             isFocused
-              ? 'border-amber-300 bg-emerald-950/90 text-amber-100'
-              : 'border-white/80 bg-slate-950/75 text-white hover:scale-105 hover:border-emerald-300',
+              ? 'border-amber-300 bg-white text-slate-900 ring-2 ring-amber-200/70'
+              : 'border-white/80 bg-white/90 text-slate-900 hover:border-white',
           ].join(' ')}
         >
-          {island.name}
+          <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-tight">
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: island.theme.accentPrimary }} aria-hidden="true" />
+            {island.name.replace(' Island', '')}
+          </span>
+          <span className="ml-3.5 mt-0.5 block text-[10px] font-medium text-slate-600">
+            {retainedChapters} / {island.chapters.length} chapters retained
+          </span>
         </button>
       </Html>
     </group>

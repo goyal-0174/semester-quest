@@ -55,7 +55,7 @@ export interface ChapterBuilding {
   learningPrompt: LearningPromptSample
 }
 
-export type SubjectId = 'econometrics' | 'microeconomics' | 'mathematics'
+export type SubjectId = 'econometrics' | 'microeconomics' | 'macroeconomics' | 'mathematics'
 
 export interface IslandThemePalette {
   grassTop: string

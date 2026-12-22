@@ -54,14 +54,14 @@ export const STAGE_LABELS: Record<BuildingStage, string> = {
   5: 'Stage 5 · Mastered Landmark',
 }
 
-export const INITIAL_SUBJECT_ISLANDS: SubjectIsland[] = [
+const CORE_SUBJECT_ISLANDS: SubjectIsland[] = [
   {
     id: 'econometrics',
     name: 'Econometrics Island',
     discipline: 'Empirical Modelling & Statistical Inference',
     semesterLabel: 'Fall 2026 · Core Quantitative',
     detailLevel: 'benchmark',
-    worldPosition: [0, 0.4, 0],
+    worldPosition: [-21.5, 0.4, -12],
     radius: 10.5,
     seed: 107,
     hasWaterfall: true,
@@ -261,7 +261,7 @@ export const INITIAL_SUBJECT_ISLANDS: SubjectIsland[] = [
     discipline: 'Incentives, Markets & Strategic Equilibrium',
     semesterLabel: 'Fall 2026 · Core Theory',
     detailLevel: 'standard',
-    worldPosition: [-24.5, -1.2, -13.5],
+    worldPosition: [21.5, -1.2, -12],
     radius: 8.6,
     seed: 241,
     hasWaterfall: true,
@@ -438,7 +438,7 @@ export const INITIAL_SUBJECT_ISLANDS: SubjectIsland[] = [
     discipline: 'Analysis, Linear Spaces & Optimization',
     semesterLabel: 'Fall 2026 · Foundations',
     detailLevel: 'standard',
-    worldPosition: [24.5, 1.3, -12.5],
+    worldPosition: [21.5, 1.3, 16],
     radius: 8.6,
     seed: 389,
     hasWaterfall: true,
@@ -609,6 +609,75 @@ export const INITIAL_SUBJECT_ISLANDS: SubjectIsland[] = [
       },
     ],
   },
+]
+
+const macroTopics = [
+  ['National Income Accounting', 'MAC 201', 'GDP measurement, value added, and real versus nominal output.'],
+  ['Aggregate Demand & Supply', 'MAC 202', 'Output gaps, price adjustment, and short-run equilibrium.'],
+  ['Monetary Policy', 'MAC 203', 'Policy rates, transmission channels, and inflation expectations.'],
+  ['Fiscal Multipliers', 'MAC 204', 'Government spending, taxation, and the multiplier process.'],
+  ['Open-Economy Macroeconomics', 'MAC 205', 'Exchange rates, capital flows, and the balance of payments.'],
+]
+
+const macroSource = CORE_SUBJECT_ISLANDS.find((island) => island.id === 'econometrics')!
+const macroeconomicsIsland: SubjectIsland = {
+  ...macroSource,
+  id: 'macroeconomics',
+  name: 'Macroeconomics Island',
+  discipline: 'National Output, Policy & Global Systems',
+  semesterLabel: 'Fall 2026 · Core Theory',
+  detailLevel: 'standard',
+  worldPosition: [-21.5, -0.6, 16],
+  radius: 8.8,
+  seed: 517,
+  observatoryLocalPos: [6.6, 0.65, -5.7],
+  theme: {
+    grassTop: '#3B8F78', grassRim: '#23685D', cliffLight: '#9A826A', cliffDark: '#57483F',
+    waterTint: '#38BDF8', waterFoam: '#E6F6FF', accentPrimary: '#E7A947', accentSecondary: '#58B9B1',
+    flowerColors: ['#F28E72', '#F0C46B', '#83B9A4'],
+  },
+  chapters: macroSource.chapters.map((chapter, index) => {
+    const [name, shortCode, topicSummary] = macroTopics[index]
+    const concepts = [
+      ['output', 'value', 'nominal', 'real', 'production'],
+      ['aggregate', 'output', 'price', 'demand', 'supply'],
+      ['interest', 'inflation', 'expectations', 'policy', 'rate'],
+      ['multiplier', 'spending', 'tax', 'fiscal', 'income'],
+      ['exchange', 'capital', 'current', 'balance', 'currency'],
+    ][index]
+    return {
+      ...chapter,
+      id: `macro-${index + 1}`,
+      subjectId: 'macroeconomics' as const,
+      name,
+      shortCode,
+      topicSummary,
+      state: (['solid', 'fading', 'under_construction', 'solid', 'dashed_ghost'] as const)[index],
+      stage: ([4, 3, 2, 5, 0] as const)[index],
+      localPosition: chapter.localPosition,
+      recallScore: ([84, 68, 72, 92, null] as const)[index],
+      explanationScore: ([81, 64, 66, 89, null] as const)[index],
+      applicationScore: ([79, 58, null, 88, null] as const)[index],
+      lastAssessed: (['5 days ago', '15 days ago', 'Yesterday', '3 days ago', 'Not yet assessed'])[index],
+      nextReassessment: (['In 9 days', 'Due now', 'Active study', 'In 12 days', 'Start baseline study'])[index],
+      attentionReason: `${name} is tracked with illustrative sample learning data.`,
+      repeatedMistakes: index === 1 ? ['Confusing a movement along AD with a shift in aggregate demand'] : [],
+      recommendedActivity: index === 1 ? 'Review the AD–AS adjustment sequence' : 'Retrieve the core model, then apply it to a new case',
+      revisionPriority: ([28, 89, 57, 16, 34] as const)[index],
+      learningPrompt: {
+        recallPrompt: `Without notes, explain one central idea in ${name.toLowerCase()} and identify the key variables.`,
+        recallHint: `Start with the relationship between ${concepts[0]} and ${concepts[1]}.`,
+        teachBackPrompt: `Explain ${name.toLowerCase()} to a classmate, including the mechanism and one important assumption.`,
+        applicationPrompt: `Apply the ${concepts[0]} framework to a new policy or market scenario and predict the direction of change.`,
+        expectedKeywords: concepts,
+      },
+    }
+  }),
+}
+
+export const INITIAL_SUBJECT_ISLANDS: SubjectIsland[] = [
+  ...CORE_SUBJECT_ISLANDS,
+  macroeconomicsIsland,
 ]
 
 /**

@@ -53,7 +53,7 @@ export function ChapterLearningWorkspace({ chapter, island, onClose, onMilestone
   }
 
   return (
-    <section aria-label={`${chapter.name} learning workspace`} className="absolute inset-0 z-40 overflow-y-auto bg-[#f6f8fb] text-slate-900">
+    <section aria-label={`${chapter.name} learning workspace`} className="fixed inset-0 z-40 overflow-y-auto bg-[#f6f8fb] text-slate-900">
       <header className="sticky top-0 z-10 flex min-h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:px-7">
         <div className="flex min-w-0 items-center gap-3">
           <button onClick={onClose} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" aria-label="Return to the 3D island"><ArrowLeft className="h-4 w-4"/> <span className="hidden sm:inline">Return to world</span></button>
