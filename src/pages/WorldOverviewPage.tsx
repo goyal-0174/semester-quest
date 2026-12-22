@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChapterDetailPanel } from '@/components/hud/ChapterDetailPanel'
-import { LearningSessionModal } from '@/components/hud/LearningSessionModal'
+import { ChapterLearningWorkspace } from '@/components/hud/ChapterLearningWorkspace'
 import { ObservatoryDashboard } from '@/components/hud/ObservatoryDashboard'
 import { WorldHud } from '@/components/hud/WorldHud'
 import { ArchipelagoCanvas } from '@/components/scene/ArchipelagoCanvas'
@@ -89,12 +88,14 @@ export function WorldOverviewPage() {
   }
 
   const handleSelectArchipelago = () => {
+    setSessionChapterId(null)
     setSelectedBuildingId(null)
     setObservatoryIslandId(null)
     triggerFocus({ kind: 'archipelago' })
   }
 
   const handleSelectIsland = (subjectId: SubjectId) => {
+    setSessionChapterId(null)
     setSelectedBuildingId(null)
     setObservatoryIslandId(null)
     triggerFocus({ kind: 'island', subjectId })
@@ -102,6 +103,7 @@ export function WorldOverviewPage() {
 
   const handleSelectBuilding = (subjectId: SubjectId, buildingId: string) => {
     setSelectedBuildingId(buildingId)
+    setSessionChapterId(buildingId)
     triggerFocus({ kind: 'building', subjectId, buildingId })
   }
 
@@ -131,6 +133,8 @@ export function WorldOverviewPage() {
 
   const handleSelectChapterFromObservatory = (chapter: ChapterBuilding) => {
     setSelectedBuildingId(chapter.id)
+    setObservatoryIslandId(null)
+    setSessionChapterId(chapter.id)
     triggerFocus({
       kind: 'building',
       subjectId: chapter.subjectId,
@@ -185,13 +189,6 @@ export function WorldOverviewPage() {
         </div>
       )}
 
-      <ChapterDetailPanel
-        chapter={selectedBuilding}
-        island={selectedBuildingIsland}
-        onClose={() => setSelectedBuildingId(null)}
-        onEnterSession={(ch) => setSessionChapterId(ch.id)}
-      />
-
       <ObservatoryDashboard
         island={observatoryIsland}
         activeSpotlightId={
@@ -206,11 +203,17 @@ export function WorldOverviewPage() {
         }}
       />
 
-      <LearningSessionModal
-        chapter={sessionChapter}
-        onClose={() => setSessionChapterId(null)}
-        onMilestoneCompleted={handleMilestoneCompleted}
-      />
+      {sessionChapter && selectedBuildingIsland && (
+        <ChapterLearningWorkspace
+          chapter={sessionChapter}
+          island={selectedBuildingIsland}
+          onClose={() => {
+            setSessionChapterId(null)
+            setSelectedBuildingId(null)
+          }}
+          onMilestoneCompleted={handleMilestoneCompleted}
+        />
+      )}
     </main>
   )
 }
