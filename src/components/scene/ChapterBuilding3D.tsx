@@ -19,11 +19,11 @@ interface ChapterBuilding3DProps {
 }
 
 const ARCH_ROOF_COLORS: Record<ArchitectureType, string> = {
-  library: '#5A625B',
-  laboratory: '#586B70',
-  research_center: '#687367',
-  spire_tower: '#6D6355',
-  modern_glass: '#587077',
+  library: '#8BAFC2',
+  laboratory: '#A9C4B2',
+  research_center: '#82999F',
+  spire_tower: '#B9A97E',
+  modern_glass: '#7496A4',
 }
 
 function getWallAndRoofColors(
@@ -32,17 +32,17 @@ function getWallAndRoofColors(
 ) {
   if (state === 'fading') {
     return {
-      wall: '#B8B2A6',
-      trim: '#8F9188',
-      roof: '#737B78',
-      windowColor: '#88999A',
-      windowEmissive: '#716E5F',
-      windowIntensity: 0.035,
+      wall: '#DAD8D0',
+      trim: '#B9B7AE',
+      roof: '#A2A9A5',
+      windowColor: '#9BAEB2',
+      windowEmissive: '#928B77',
+      windowIntensity: 0.02,
     }
   }
   return {
-    wall: '#E1DDD1',
-    trim: '#BDB8A9',
+    wall: '#F4F1E8',
+    trim: '#D5D1C6',
     roof: ARCH_ROOF_COLORS[arch],
     windowColor: '#789094',
     windowEmissive: '#C5AC78',
@@ -500,9 +500,9 @@ export function ChapterBuilding3D({
         <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[1.38, 1.68, 32]} />
           <meshBasicMaterial
-            color={isSpotlightTarget ? '#B69A62' : '#708990'}
+            color={isSpotlightTarget ? '#D6B875' : '#8BAFC2'}
             transparent
-            opacity={isSpotlightTarget ? 0.52 : 0.42}
+            opacity={isSpotlightTarget ? 0.42 : 0.32}
           />
         </mesh>
       )}
@@ -535,23 +535,24 @@ export function ChapterBuilding3D({
       <Html
         position={[0, labelHeight, 0]}
         center
-        distanceFactor={22}
+        distanceFactor={27}
         zIndexRange={[25, 0]}
       >
         <button
           type="button"
+          aria-label={`${chapter.name} · ${chapter.state.replace('_', ' ')}`}
           onClick={(e) => {
             e.stopPropagation()
             onSelect()
           }}
           className={[
-            'pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-md backdrop-blur-sm transition',
+            'pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[10px] font-semibold shadow-sm backdrop-blur-sm transition',
             isDimmed ? 'opacity-45' : 'opacity-100',
             isSpotlightTarget
-              ? 'border-[#b89a66] bg-[#fbf4e5]/95 text-[#5d4b2d] ring-2 ring-[#b89a66]/40'
+              ? 'border-[#D6B875] bg-[#fbf7ed]/95 text-[#685833] ring-1 ring-[#D6B875]/40'
               : isSelected
-                ? 'border-[#728d7b] bg-[#f5f8f3]/96 text-[#30483a] ring-2 ring-[#728d7b]/35'
-                : 'border-white/90 bg-[#fffdf8]/95 text-[#39463e] hover:border-[#b89a66]',
+                ? 'border-[#71947e] bg-[#f5f8f3]/96 text-[#30483a] ring-1 ring-[#71947e]/30'
+                : 'border-[#e2e0d8] bg-white/96 text-[#39463e] hover:border-[#8BAFC2]',
           ].join(' ')}
         >
           {isSpotlightTarget && (
@@ -561,9 +562,7 @@ export function ChapterBuilding3D({
             />
           )}
           <span>{chapter.name}</span>
-          <span className="rounded-full bg-white/15 px-1.5 py-0.2 text-[10px] font-medium text-white/90">
-            Lv {chapter.stage}
-          </span>
+          <span className={`h-1.5 w-1.5 rounded-full ${chapter.state === 'solid' ? 'bg-[#315C4D]' : chapter.state === 'fading' ? 'bg-[#D6B875]' : chapter.state === 'under_construction' ? 'bg-[#8BAFC2]' : 'border border-dashed border-[#87969a] bg-white'}`} aria-label={chapter.state.replace('_', ' ')} />
         </button>
       </Html>
     </group>

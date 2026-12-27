@@ -3,16 +3,8 @@ import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { ChapterBuilding3D } from '@/components/scene/ChapterBuilding3D'
-import { IslandProps3D } from '@/components/scene/IslandProps3D'
 import { ObservatoryTower3D } from '@/components/scene/ObservatoryTower3D'
-import { WaterFeatures3D } from '@/components/scene/WaterFeatures3D'
 import { getSpotlightTarget } from '@/data/archipelagoData'
-import { usePolyhavenTextures } from '@/three/usePolyhavenTextures'
-import {
-  buildIslandCliffGeometry,
-  buildIslandTopGeometry,
-  sampleTerrainHeight,
-} from '@/three/terrainGeometry'
 import type { KnowledgeState3D, SubjectIsland } from '@/types/archipelago'
 
 interface SubjectIsland3DProps {
@@ -28,171 +20,77 @@ interface SubjectIsland3DProps {
   onSelectObservatory: (islandId: SubjectIsland['id']) => void
 }
 
-/**
- * Complete continuously-floating 3D subject island combining sculpted terrain,
- * layered rocky underside, animated water, vegetation, 5 distinct chapter buildings,
- * corner ruined Observatory, Twin-Tailed Cat, and golden spotlight.
- */
-export function SubjectIsland3D({
-  island,
-  selectedBuildingId,
-  selectedObservatoryIslandId,
-  focusedIslandId,
-  spotlightOverrideChapterId,
-  stateFilter,
-  motionPaused,
-  onSelectIsland,
-  onSelectBuilding,
-  onSelectObservatory,
-}: SubjectIsland3DProps) {
+function roundedPlatform(width: number, height: number, depth: number, radius: number) {
+  const w = width / 2
+  const h = height / 2
+  const r = Math.min(radius, w, h)
+  const shape = new THREE.Shape()
+  shape.moveTo(-w + r, -h)
+  shape.lineTo(w - r, -h)
+  shape.quadraticCurveTo(w, -h, w, -h + r)
+  shape.lineTo(w, h - r)
+  shape.quadraticCurveTo(w, h, w - r, h)
+  shape.lineTo(-w + r, h)
+  shape.quadraticCurveTo(-w, h, -w, h - r)
+  shape.lineTo(-w, -h + r)
+  shape.quadraticCurveTo(-w, -h, -w + r, -h)
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.08, bevelThickness: 0.07, curveSegments: 8 })
+  geometry.rotateX(-Math.PI / 2)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** Calm, architectural subject island with layered ivory platforms and evidence-state buildings. */
+export function SubjectIsland3D({ island, selectedBuildingId, selectedObservatoryIslandId, focusedIslandId, spotlightOverrideChapterId, stateFilter, motionPaused, onSelectIsland, onSelectBuilding, onSelectObservatory }: SubjectIsland3DProps) {
   const floatGroupRef = useRef<THREE.Group>(null)
-
-  const topGeo = useMemo(() => buildIslandTopGeometry(island), [island])
-  const cliffGeo = useMemo(() => buildIslandCliffGeometry(island), [island])
-  const surfaceTextures = usePolyhavenTextures()
-
-  const spotlightTarget = useMemo(() => {
-    return getSpotlightTarget(island, spotlightOverrideChapterId)
-  }, [island, spotlightOverrideChapterId])
+  const top = useMemo(() => roundedPlatform(18.7, 15.5, 0.72, 1.1), [])
+  const middle = useMemo(() => roundedPlatform(17.7, 14.5, 0.68, 0.95), [])
+  const lower = useMemo(() => roundedPlatform(15.1, 12.4, 0.58, 0.8), [])
+  const porch = useMemo(() => roundedPlatform(7.1, 3.3, 0.48, 0.42), [])
+  const spotlightTarget = useMemo(() => getSpotlightTarget(island, spotlightOverrideChapterId), [island, spotlightOverrideChapterId])
+  const revisits = island.chapters.filter((chapter) => chapter.state === 'fading').length
+  const assessed = island.chapters.filter((chapter) => chapter.state === 'solid' || chapter.state === 'fading').length
 
   useFrame((state) => {
     if (!floatGroupRef.current || motionPaused) return
     const t = state.clock.elapsedTime + island.motion.phaseOffset
-    const [wx, wy, wz] = island.worldPosition
-
-    const bob = Math.sin(t * island.motion.bobSpeed) * island.motion.bobAmplitude
-    const driftX =
-      Math.cos(t * island.motion.driftSpeed) * island.motion.driftAmplitude
-    const driftZ =
-      Math.sin(t * island.motion.driftSpeed * 0.8) * island.motion.driftAmplitude * 0.65
-
-    floatGroupRef.current.position.set(wx + driftX, wy + bob, wz + driftZ)
-    floatGroupRef.current.rotation.z =
-      Math.sin(t * island.motion.driftSpeed * 0.9) * island.motion.tiltAmplitude
-    floatGroupRef.current.rotation.x =
-      Math.cos(t * island.motion.bobSpeed * 0.7) * island.motion.tiltAmplitude * 0.7
+    const [x, y, z] = island.worldPosition
+    floatGroupRef.current.position.set(x, y + Math.sin(t * 0.28) * 0.035, z)
+    floatGroupRef.current.rotation.z = Math.sin(t * 0.2) * 0.0015
   })
 
-  const isFocused = focusedIslandId === island.id
-  const startedChapters = island.chapters.filter((chapter) => chapter.stage > 0).length
-  const revisitChapters = island.chapters.filter((chapter) => chapter.state === 'fading').length
-  const matchingChapters = stateFilter === 'all'
-    ? startedChapters
-    : island.chapters.filter((chapter) => chapter.state === stateFilter).length
-
-  return (
-    <group ref={floatGroupRef} position={island.worldPosition}>
-      {/* Sculpted organic grassy top surface */}
-      <mesh
-        geometry={topGeo}
-        receiveShadow
-        castShadow
-        onClick={(e) => {
-          e.stopPropagation()
-          onSelectIsland(island.id)
-        }}
-      >
-        <meshStandardMaterial
-          vertexColors
-          map={surfaceTextures.meadow.map}
-          normalMap={surfaceTextures.meadow.normalMap}
-          normalScale={[0.28, 0.28]}
-          roughnessMap={surfaceTextures.meadow.roughnessMap}
-          roughness={0.96}
-        />
-      </mesh>
-
-      {/* Thick layered rocky cliff perimeter & deep spires */}
-      <mesh
-        geometry={cliffGeo}
-        castShadow
-        receiveShadow
-        onClick={(e) => {
-          e.stopPropagation()
-          onSelectIsland(island.id)
-        }}
-      >
-        <meshStandardMaterial
-          vertexColors
-          map={surfaceTextures.cliff.map}
-          normalMap={surfaceTextures.cliff.normalMap}
-          normalScale={[0.62, 0.62]}
-          roughnessMap={surfaceTextures.cliff.roughnessMap}
-          roughness={0.97}
-        />
-      </mesh>
-
-      {/* Animated river, waterfall & spray */}
-      <WaterFeatures3D island={island} motionPaused={motionPaused} />
-
-      {/* Trees, flowers, boulders, pathways, hanging vines */}
-      <IslandProps3D island={island} motionPaused={motionPaused} />
-
-      {/* 5 Distinct Chapter Buildings */}
-      {island.chapters.map((chapter) => {
-        const ty = sampleTerrainHeight(
-          island,
-          chapter.localPosition[0],
-          chapter.localPosition[2],
-        )
-        const isDimmed =
-          stateFilter !== 'all' && chapter.state !== stateFilter
-        return (
-          <ChapterBuilding3D
-            key={chapter.id}
-            chapter={chapter}
-            terrainY={ty}
-            isSelected={selectedBuildingId === chapter.id}
-            isSpotlightTarget={spotlightTarget?.id === chapter.id}
-            isDimmed={isDimmed}
-            motionPaused={motionPaused}
-            onSelect={() => onSelectBuilding(island.id, chapter.id)}
-          />
-        )
-      })}
-
-      {/* Signature Corner Ruined Observatory + Twin-Tailed Cat + Golden Spotlight */}
-      <ObservatoryTower3D
-        island={island}
-        targetChapter={spotlightTarget}
-        isSelected={selectedObservatoryIslandId === island.id}
-        motionPaused={motionPaused}
-        onSelectObservatory={() => onSelectObservatory(island.id)}
-      />
-
-      {/* Calm subject nameplate remains visible while state filters are active. */}
-      <Html
-        position={[0, -5.8, island.radius * 0.55]}
-        center
-        distanceFactor={34}
-        zIndexRange={[15, 0]}
-      >
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            onSelectIsland(island.id)
-          }}
-          className={[
-            'pointer-events-auto min-w-[142px] rounded-lg border px-3 py-2 text-left shadow-md transition hover:-translate-y-0.5 hover:shadow-lg',
-            isFocused
-              ? 'border-emerald-800 bg-[#fffdf8] text-slate-900 ring-1 ring-emerald-800/20'
-              : 'border-stone-300 bg-[#fffdf8]/95 text-slate-900 hover:border-stone-400',
-          ].join(' ')}
-        >
-          <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-tight">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: island.theme.accentPrimary }} aria-hidden="true" />
-            {island.name.replace(' Island', '')}
-          </span>
-          <span className="ml-3.5 mt-0.5 block text-[10px] font-medium text-slate-600">
-            {stateFilter === 'all'
-              ? revisitChapters > 0
-                ? `${revisitChapters} chapter${revisitChapters === 1 ? '' : 's'} to revisit · ${startedChapters} assessed`
-                : `${startedChapters} of ${island.chapters.length} assessed`
-              : `${matchingChapters} of ${island.chapters.length} match filter`}
-          </span>
-        </button>
-      </Html>
-    </group>
-  )
+  return <group ref={floatGroupRef} position={island.worldPosition}>
+    <mesh geometry={top} position={[0, -0.72, 0]} castShadow receiveShadow onClick={(event) => { event.stopPropagation(); onSelectIsland(island.id) }}>
+      <meshStandardMaterial color="#F8F7F1" roughness={0.82} />
+    </mesh>
+    <mesh geometry={middle} position={[0, -1.4, 0]} castShadow receiveShadow onClick={(event) => { event.stopPropagation(); onSelectIsland(island.id) }}>
+      <meshStandardMaterial color="#EAE7DE" roughness={0.86} />
+    </mesh>
+    <mesh geometry={lower} position={[0, -1.98, 0]} castShadow receiveShadow onClick={(event) => { event.stopPropagation(); onSelectIsland(island.id) }}>
+      <meshStandardMaterial color="#D7D2C7" roughness={0.9} />
+    </mesh>
+    <mesh position={[0, -3.1, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
+      <coneGeometry args={[6.1, 2.6, 4, 1]} />
+      <meshStandardMaterial color="#D7D2C7" roughness={0.88} />
+    </mesh>
+    <mesh geometry={porch} position={[0, -1.18, 6.9]} castShadow receiveShadow>
+      <meshStandardMaterial color="#F5F2E9" roughness={0.82} />
+    </mesh>
+    {[0, 1, 2, 3].map((step) => <mesh key={step} position={[0, -0.12 - step * 0.2, 5.15 + step * 0.55]} castShadow receiveShadow>
+      <boxGeometry args={[2.65 - step * 0.12, 0.2, 0.52]} />
+      <meshStandardMaterial color={step % 2 ? '#D8D5CB' : '#EEEAE0'} roughness={0.84} />
+    </mesh>)}
+    <mesh position={[0, 0.025, 0.2]} receiveShadow>
+      <boxGeometry args={[10.5, 0.045, 0.28]} />
+      <meshStandardMaterial color="#E8E5DB" roughness={0.9} />
+    </mesh>
+    {island.chapters.map((chapter) => <ChapterBuilding3D key={chapter.id} chapter={chapter} terrainY={0.04} isSelected={selectedBuildingId === chapter.id} isSpotlightTarget={spotlightTarget?.id === chapter.id} isDimmed={stateFilter !== 'all' && chapter.state !== stateFilter} motionPaused={motionPaused} onSelect={() => onSelectBuilding(island.id, chapter.id)} />)}
+    <ObservatoryTower3D island={island} targetChapter={spotlightTarget} isSelected={selectedObservatoryIslandId === island.id} motionPaused={motionPaused} onSelectObservatory={() => onSelectObservatory(island.id)} />
+    <Html position={[0, 4.25, -6.9]} center distanceFactor={31} zIndexRange={[15, 0]}>
+      <button type="button" onClick={(event) => { event.stopPropagation(); onSelectIsland(island.id) }} className={`pointer-events-auto min-w-[180px] rounded-xl border px-4 py-2 text-left shadow-lg backdrop-blur-sm transition hover:-translate-y-0.5 hover:shadow-xl ${focusedIslandId === island.id ? 'border-[#71947e] bg-white text-[#24372c] ring-1 ring-[#71947e]/20' : 'border-[#e0ded4] bg-white/95 text-[#24372c]'}`}>
+        <span className="block text-[14px] font-semibold tracking-tight">{island.name.replace(' Island', '')}</span>
+        <span className="mt-0.5 block text-[10px] text-[#75817a]">{revisits ? `${revisits} chapter${revisits === 1 ? '' : 's'} to revisit` : `${assessed} of ${island.chapters.length} assessed`}</span>
+      </button>
+    </Html>
+  </group>
 }

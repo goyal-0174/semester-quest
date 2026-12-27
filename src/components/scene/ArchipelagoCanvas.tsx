@@ -62,13 +62,13 @@ export function ArchipelagoCanvas({
           onPointerMissed={() => onBackgroundClick()}
         >
           {/* Warm, architectural daylight with restrained cool fill */}
-          <ambientLight intensity={0.56} color="#f0f3f4" />
-          <hemisphereLight args={['#d8e6f2', '#667769', 0.76]} />
+          <ambientLight intensity={0.76} color="#F8F7F1" />
+          <hemisphereLight args={['#DCECF3', '#96978F', 0.46]} />
 
           <directionalLight
             position={[24, 34, 22]}
-            intensity={1.58}
-            color="#FFFBEB"
+            intensity={1.32}
+            color="#FFFDF5"
             castShadow
             shadow-mapSize-width={2048}
             shadow-mapSize-height={2048}
@@ -84,8 +84,8 @@ export function ArchipelagoCanvas({
           {/* Cool atmospheric rim light */}
           <directionalLight
             position={[-28, 12, -24]}
-            intensity={0.55}
-            color="#7DD3FC"
+            intensity={0.32}
+            color="#B9D1D9"
           />
 
           <EnvironmentSky3D />

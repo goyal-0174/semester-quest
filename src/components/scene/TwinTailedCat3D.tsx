@@ -90,7 +90,7 @@ export function TwinTailedCat3D({
   const goldAccent = '#B89A66'
 
   return (
-    <group position={position} scale={0.78}>
+    <group position={position} scale={0.48}>
       {/* Seated haunches */}
       <mesh position={[0, 0.24, -0.08]} castShadow>
         <sphereGeometry args={[0.3, 14, 14]} />
@@ -131,7 +131,7 @@ export function TwinTailedCat3D({
           metalness={0.65}
           roughness={0.3}
           emissive={hasPriority ? '#F59E0B' : '#38BDF8'}
-          emissiveIntensity={0.45}
+          emissiveIntensity={0.16}
         />
       </mesh>
 
@@ -168,7 +168,7 @@ export function TwinTailedCat3D({
               <meshStandardMaterial
                 color="#FDE047"
                 emissive="#F59E0B"
-                emissiveIntensity={hasPriority ? 0.75 : 0.38}
+                emissiveIntensity={hasPriority ? 0.34 : 0.12}
               />
             </mesh>
             <mesh position={[0, 0, 0.024]} scale={[0.45, 0.95, 0.5]}>
@@ -184,7 +184,7 @@ export function TwinTailedCat3D({
           <meshStandardMaterial
             color={hasPriority ? '#D1AF6C' : '#B8A5CF'}
             emissive={hasPriority ? '#9E7E42' : '#766489'}
-            emissiveIntensity={0.42}
+            emissiveIntensity={0.18}
           />
         </mesh>
 
@@ -199,7 +199,7 @@ export function TwinTailedCat3D({
             <meshStandardMaterial
               color={goldAccent}
               emissive={goldAccent}
-              emissiveIntensity={0.4}
+              emissiveIntensity={0.15}
             />
           </mesh>
         </group>
@@ -214,7 +214,7 @@ export function TwinTailedCat3D({
             <meshStandardMaterial
               color={goldAccent}
               emissive={goldAccent}
-              emissiveIntensity={0.4}
+              emissiveIntensity={0.15}
             />
           </mesh>
         </group>
@@ -237,7 +237,7 @@ export function TwinTailedCat3D({
               <meshStandardMaterial
                 color={goldAccent}
                 emissive={hasPriority ? '#9E7E42' : '#766489'}
-                emissiveIntensity={0.32}
+                emissiveIntensity={0.12}
               />
             </mesh>
           </group>
@@ -261,7 +261,7 @@ export function TwinTailedCat3D({
               <meshStandardMaterial
                 color="#8E7AA5"
                 emissive={hasPriority ? '#B89A66' : '#75648A'}
-                emissiveIntensity={0.32}
+                emissiveIntensity={0.12}
               />
             </mesh>
           </group>

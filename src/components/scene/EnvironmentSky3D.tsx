@@ -7,9 +7,9 @@ export function EnvironmentSky3D() {
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uZenith: { value: new THREE.Color('#91adbd') },
-      uMid: { value: new THREE.Color('#c2d3d9') },
-      uHorizon: { value: new THREE.Color('#e7ece9') },
+      uZenith: { value: new THREE.Color('#DCECF3') },
+      uMid: { value: new THREE.Color('#EAF1F0') },
+      uHorizon: { value: new THREE.Color('#F8F7F1') },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
