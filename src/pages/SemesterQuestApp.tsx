@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, Compass, Eye, Menu, Send, Settings, Users } from 'lucide-react'
 import { ChapterLearningWorkspace } from '@/components/hud/ChapterLearningWorkspace'
+import { ReferenceSemesterWorld } from '@/components/ReferenceSemesterWorld'
 import { INITIAL_SUBJECT_ISLANDS, advanceChapterMilestone, hasDemonstratedEvidence } from '@/data/archipelagoData'
 import type { CameraFocusTarget, ChapterBuilding, SubjectId, SubjectIsland } from '@/types/archipelago'
 
@@ -40,11 +41,7 @@ export function SemesterQuestApp() {
   const demonstrated = all.filter(({ chapter }) => hasDemonstratedEvidence(chapter))
   const mastery = Math.round(demonstrated.reduce((sum, { chapter }) => sum + ((chapter.recallScore ?? 0) + (chapter.explanationScore ?? 0) + (chapter.applicationScore ?? 0)) / ((chapter.recallScore !== null ? 1 : 0) + (chapter.explanationScore !== null ? 1 : 0) + (chapter.applicationScore !== null ? 1 : 0) || 1), 0) / (demonstrated.length || 1))
   const visibleIslands = page === 'subject' || (page === 'home' && isCompact) ? [activeSubject] : worldIslands
-  const visibleFocusTarget: CameraFocusTarget = page === 'subject' && focusTarget.kind !== 'archipelago'
-    ? focusTarget
-    : page === 'home' && isCompact
-      ? { kind: 'island', subjectId }
-      : focusTarget
+
   useEffect(() => {
     const media = window.matchMedia('(max-width: 720px)')
     const sync = () => setIsCompact(media.matches)
@@ -65,16 +62,14 @@ export function SemesterQuestApp() {
   const nav = (target: Page) => { setChapterId(null); setPage(target); if (target === 'home') moveCamera({ kind: 'archipelago' }) }
 
   return <main className="sq-app" id="main-content">
-    <header className="sq-header"><button className="brand" onClick={() => nav('home')}><span className="brand-mark"><Compass size={21}/></span><span>Semester <b>Quest</b><small>From cramming folders to earned mastery</small></span></button><nav className="main-nav" aria-label="Main navigation">{([['home','Home'],['insights','Insights'],['squad','Squad'],['settings','Settings']] as [Page,string][]).map(([id,label]) => <button key={id} className={page === id ? 'active' : ''} onClick={() => nav(id)}>{label}</button>)}</nav><button className="profile-chip" onClick={() => nav('settings')} aria-label="Profile and settings">VG</button><button className="mobile-menu" onClick={() => nav(page === 'home' ? 'insights' : 'home')} aria-label="Navigate">{page === 'home' ? <Menu/> : <ArrowLeft/>}</button></header>
+    <header className="sq-header"><button className="brand" onClick={() => nav('home')}><span className="brand-mark"><svg viewBox="0 0 42 36" aria-hidden="true"><path d="M4 31V20A16 16 0 0 1 36 20V31"/><path d="M11 31V21A9 9 0 0 1 29 21V31"/><path d="M18 31V23A2 2 0 0 1 22 23V31"/></svg></span><span>Semester <b>Quest</b><small>From cramming folders to earned mastery</small></span></button><nav className="main-nav" aria-label="Main navigation">{([['home','Home'],['insights','Insights'],['settings','Settings']] as [Page,string][]).map(([id,label]) => <button key={id} className={page === id ? 'active' : ''} onClick={() => nav(id)}>{label}</button>)}</nav><button className="profile-chip" onClick={() => nav('settings')} aria-label="Profile and settings">VG</button><button className="mobile-menu" onClick={() => nav(page === 'home' ? 'insights' : 'home')} aria-label="Navigate">{page === 'home' ? <Menu/> : <ArrowLeft/>}</button></header>
     <Suspense fallback={<div className="world-loading" role="status"><Compass size={18}/> Preparing your learning world…</div>}>
     <div className="page-wrap">
     {page === 'home' && <>
       <section className="world-frame" aria-label="Interactive semester archipelago">
-        <ArchipelagoCanvas islands={visibleIslands} focusTarget={visibleFocusTarget} focusNonce={focusNonce} selectedBuildingId={chapterId} selectedObservatoryIslandId={visibleFocusTarget.kind === 'observatory' ? visibleFocusTarget.subjectId : null} spotlightOverrides={{}} stateFilter="all" motionPaused={motionPaused} onSelectIsland={openSubject} onSelectBuilding={(_, id) => { const chapter = all.find((entry) => entry.chapter.id === id)?.chapter; if (chapter) openChapter(chapter) }} onSelectObservatory={openObservatory} onBackgroundClick={() => {}} />
-        <div className="world-instruction"><Compass size={15}/><span>Explore the semester</span><i/>Select a labelled chapter or observatory</div>
+        <ReferenceSemesterWorld islands={visibleIslands} selectedBuildingId={chapterId} onSelectIsland={openSubject} onSelectBuilding={(_, chapter) => openChapter(chapter)} onSelectObservatory={openObservatory} />
         {isCompact && <div className="mobile-island-switch"><button onClick={() => cycleSubject(-1)} aria-label="Previous subject"><ArrowLeft size={16}/></button><b>{shortName(activeSubject.name)}</b><span>{worldIslands.findIndex((island) => island.id === activeSubject.id) + 1} / {worldIslands.length}</span><button onClick={() => cycleSubject(1)} aria-label="Next subject"><ArrowRight size={16}/></button></div>}
       </section>
-      <section className="feature-rail" aria-label="Semester Quest learning journey">{[['01','Weekly Cue','A timely recall prompt'],['02','Earn the Help','Attempt before hints'],['03','Squad Check','Explain with peers'],['04','Prove It','Delayed, source-free check'],['05','Exam Harvest','See semester-wide gaps']].map(([n,title,desc],i)=><button key={title} disabled={i===3 && due.length===0} title={i===3 && due.length===0 ? 'No fading chapter is due for a source-free check yet.' : undefined} onClick={() => i===2 ? nav('squad') : i===4 ? nav('insights') : i===3 ? due[0] && openChapter(due[0].chapter, 'prove_it') : openChapter(recommendation.chapter)}><span>{n}</span><b>{title}</b><small>{desc}</small></button>)}</section>
       <section className="home-bottom" aria-label="Semester overview and quick actions">
         <article className="home-panel progress-panel">
           <div className="home-panel-heading"><div><p className="eyebrow">LEARNING PROGRESS</p><h2>{mastery}% <small>demonstrated mastery</small></h2></div><BarChart3 size={18}/></div>
@@ -93,6 +88,7 @@ export function SemesterQuestApp() {
           <button onClick={() => openChapter(recommendation.chapter)}><span className="action-icon"><Compass size={15}/></span><span><b>Continue learning</b><small>{recommendation.chapter.name}</small></span><ArrowRight size={14}/></button>
           <button onClick={() => due[0] && openChapter(due[0].chapter, 'prove_it')} disabled={!due.length}><span className="action-icon gold"><Check size={15}/></span><span><b>Prove It</b><small>{due.length ? due[0].chapter.name : 'No delayed check due'}</small></span><ArrowRight size={14}/></button>
           <button onClick={() => nav('insights')}><span className="action-icon blue"><BarChart3 size={15}/></span><span><b>Learning insights</b><small>Review across subjects</small></span><ArrowRight size={14}/></button>
+          <button onClick={() => nav('squad')}><span className="action-icon"><Users size={15}/></span><span><b>Squad Check</b><small>Open the local peer workspace</small></span><ArrowRight size={14}/></button>
         </article>
       </section>
       <section className="feature-rail" aria-label="Semester Quest learning journey">{[['01','Weekly Cue','A timely recall prompt'],['02','Earn the Help','Attempt before hints'],['03','Squad Check','Explain with peers'],['04','Prove It','Delayed, source-free check'],['05','Exam Harvest','See semester-wide gaps']].map(([n,title,desc],i)=><button key={title} disabled={i===3 && due.length===0} title={i===3 && due.length===0 ? 'No fading chapter is due for a source-free check yet.' : undefined} onClick={() => i===2 ? nav('squad') : i===4 ? nav('insights') : i===3 ? due[0] && openChapter(due[0].chapter, 'prove_it') : openChapter(recommendation.chapter)}><span>{n}</span><b>{title}</b><small>{desc}</small></button>)}</section>

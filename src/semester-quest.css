@@ -41,3 +41,46 @@
 .demo-note{margin:8px 2px 18px}
 @media(max-width:900px){.home-bottom{grid-template-columns:1fr 1fr}.progress-panel{grid-row:span 2}.quick-actions-panel{grid-column:2}.suggested-panel{grid-column:2}}
 @media(max-width:620px){.page-wrap:has(.world-frame){padding-top:10px}.world-frame{height:clamp(520px,68svh,670px);min-height:520px;border-radius:6px}.home-bottom{grid-template-columns:1fr;gap:8px}.progress-panel,.quick-actions-panel,.suggested-panel{grid-column:auto;grid-row:auto}.progress-panel{order:1}.suggested-panel{order:2}.quick-actions-panel{order:3}.home-panel{padding:14px}.feature-rail{margin-top:9px}.feature-rail button{min-height:62px}}
+
+/* Reference home: one full-width semester illustration and three low-profile panels */
+.sq-header{height:76px;margin:12px 20px 0;padding:0 24px;border:1px solid #e4e9e9;border-radius:8px;background:#fff;box-shadow:0 2px 7px #1c2a3010}
+.brand{gap:14px;color:#272b2d;font-size:clamp(20px,1.75vw,31px);font-weight:560;letter-spacing:-.04em}
+.brand-mark{width:50px;height:50px;border-radius:0;background:transparent;color:#4285f4}
+.brand-mark svg{width:43px;height:38px;overflow:visible}
+.brand-mark path{fill:none;stroke:#4285f4;stroke-width:4.4;stroke-linecap:round;stroke-linejoin:round}
+.brand-mark path:nth-child(2){stroke:#80a8f2}.brand-mark path:nth-child(3){stroke:#b1a9ed}
+.brand small{display:none}
+.main-nav{gap:16px}.main-nav button{height:46px;padding:0 12px;border-radius:8px;color:#666a71;font-size:clamp(15px,1.2vw,23px);font-weight:500}.main-nav button:hover,.main-nav button.active{background:#f1f5f7;color:#365d8a}
+.profile-chip{width:48px;height:48px;border-color:#dce5ee;background:#edf4fb;color:#4779ba;font-size:18px;font-weight:500}
+.page-wrap:has(.world-frame){position:relative;width:calc(100% - 40px);max-width:none;padding:12px 0 42px}
+.world-frame{height:calc(100svh - 101px);min-height:650px;overflow:hidden;border:0;border-radius:0;background:linear-gradient(180deg,#dcecf3 0%,#edf1ee 50%,#f8f7f1 100%);box-shadow:none}
+.reference-world-svg{display:block;width:100%;height:100%;overflow:visible}
+.reference-island-name{fill:#35383a;font-family:Arial,Helvetica,sans-serif;font-size:24px;font-weight:600;letter-spacing:-.55px}
+.reference-island-state{fill:#666b6d;font-family:Arial,Helvetica,sans-serif;font-size:19px;font-weight:400}
+.reference-subject-label,.reference-observatory,.reference-building{cursor:pointer;outline:none}
+.reference-subject-label:hover rect{stroke:#b9c9cb;stroke-width:2}.reference-observatory:hover{filter:brightness(1.045)}
+.reference-building{transition:filter .16s ease,transform .16s ease;transform-box:fill-box;transform-origin:center bottom}
+.reference-building:hover{filter:brightness(1.035);transform:translateY(-2px)}
+.reference-building.selected{filter:drop-shadow(0 2px 2px #68808c60)}
+.reference-world-svg.single-island{width:100%;height:100%}
+.world-instruction,.world-state-filter,.world-state-key{display:none}
+.home-bottom{position:relative;z-index:5;width:min(1440px,76%);grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:-136px auto 0}
+.home-panel{min-height:155px;padding:18px 23px 16px;border:1px solid #e8e8e3;border-radius:12px;background:#fff;box-shadow:0 5px 18px #29363d12}
+.home-panel-heading h2{font-size:clamp(20px,1.48vw,27px);font-weight:550;letter-spacing:-.035em}
+.home-panel-heading .eyebrow{font-size:10px;letter-spacing:.07em;color:#727b80}
+.progress-stack{height:14px;margin:14px 0 9px;border-radius:9px}
+.progress-key{gap:7px 12px;font-size:9px}
+.subject-progress-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin-top:11px}
+.subject-progress-list button{grid-template-columns:minmax(75px,.8fr) 1fr 26px;gap:6px}
+.subject-progress-list button>span,.subject-progress-list button>small{font-size:9px}
+.suggested-subject{margin-top:12px;font-size:10px}.suggested-note{min-height:30px;margin:9px 0;font-size:10px}
+.home-panel .primary-action{height:35px;border:1px solid #d9e6f6;border-radius:18px;background:#eaf2fc;color:#3d6ead;font-size:13px;font-weight:600}
+.home-panel .primary-action:hover{background:#dceafa}
+.quick-actions-panel>.home-panel-heading{margin-bottom:8px}
+.quick-actions-panel>button{min-height:35px;gap:9px;padding:4px 0;border-top:0}
+.quick-actions-panel>button>b{font-size:10px}.quick-actions-panel>button small{margin-top:2px;font-size:8px}
+.action-icon{width:25px;height:25px;border:1px solid #dce1df;border-radius:50%;background:#f5f7f5}
+.action-icon.gold{background:#fbf7eb}.action-icon.blue{background:#eef4fb}
+.feature-rail{margin:16px 0 20px}
+@media(max-width:900px){.sq-header{margin:8px 12px 0;padding:0 15px}.page-wrap:has(.world-frame){width:calc(100% - 24px);padding-top:8px}.world-frame{height:calc(100svh - 92px);min-height:560px}.home-bottom{width:92%;gap:10px;margin-top:-115px}.home-panel{min-height:139px;padding:14px}.home-panel-heading h2{font-size:19px}}
+@media(max-width:620px){.sq-header{height:62px;margin:6px 8px 0;padding:0 10px;border-radius:7px}.brand{gap:7px;font-size:19px}.brand-mark{width:34px;height:34px}.brand-mark svg{width:34px;height:31px}.main-nav{gap:1px}.main-nav button{height:36px;padding:0 7px;font-size:12px}.profile-chip{width:34px;height:34px;font-size:12px}.page-wrap:has(.world-frame){width:calc(100% - 16px);padding:7px 0 35px}.world-frame{height:clamp(330px,47svh,440px);min-height:330px}.home-bottom{width:100%;grid-template-columns:1fr;gap:8px;margin:10px auto 0}.home-panel{min-height:0;padding:13px 15px}.progress-panel{order:1}.suggested-panel{order:2}.quick-actions-panel{order:3}.subject-progress-list{gap:7px 12px}.quick-actions-panel>button{min-height:39px}.reference-island-name{font-size:27px}.reference-island-state{font-size:19px}.feature-rail{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}.feature-rail button{border-bottom:1px solid #e7eae6}}
