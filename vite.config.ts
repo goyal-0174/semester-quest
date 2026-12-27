@@ -27,5 +27,15 @@ export default defineConfig(({ command }) => {
       strictPort: false,
       allowedHosts: ['.manus.computer'],
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'three-core': ['three'],
+            'r3f-ecosystem': ['@react-three/fiber', '@react-three/drei'],
+          },
+        },
+      },
+    },
   }
 })

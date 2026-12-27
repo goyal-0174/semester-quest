@@ -63,7 +63,7 @@ export function IslandProps3D({ island, motionPaused }: IslandProps3DProps) {
     }
 
     // Scatter lush trees around perimeter & groves
-    const treeCount = island.detailLevel === 'benchmark' ? 16 : 10
+    const treeCount = island.detailLevel === 'benchmark' ? 9 : 6
     for (let i = 0; i < treeCount; i++) {
       const angle = (i / treeCount) * Math.PI * 2 + (island.seed % 7) * 0.12
       const edgeR = getIslandEdgeRadius(angle, island.radius, island.seed)
@@ -84,7 +84,7 @@ export function IslandProps3D({ island, motionPaused }: IslandProps3DProps) {
     }
 
     // Colorful flower patches
-    const flowerCount = island.detailLevel === 'benchmark' ? 12 : 7
+    const flowerCount = island.detailLevel === 'benchmark' ? 5 : 3
     for (let i = 0; i < flowerCount; i++) {
       const angle = (i * 2.39996) + island.seed * 0.1
       const edgeR = getIslandEdgeRadius(angle, island.radius, island.seed)
@@ -101,7 +101,7 @@ export function IslandProps3D({ island, motionPaused }: IslandProps3DProps) {
     }
 
     // Clustered rocky outcrops along rim & rear mountain ridge
-    const rockCount = island.detailLevel === 'benchmark' ? 14 : 9
+    const rockCount = island.detailLevel === 'benchmark' ? 8 : 5
     for (let i = 0; i < rockCount; i++) {
       const angle = (i / rockCount) * Math.PI * 2 + 0.25
       const edgeR = getIslandEdgeRadius(angle, island.radius, island.seed)

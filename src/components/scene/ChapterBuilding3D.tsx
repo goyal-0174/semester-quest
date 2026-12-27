@@ -548,10 +548,10 @@ export function ChapterBuilding3D({
             'pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-md backdrop-blur-sm transition',
             isDimmed ? 'opacity-45' : 'opacity-100',
             isSpotlightTarget
-              ? 'border-amber-400 bg-amber-950/90 text-amber-100 ring-2 ring-amber-400/50'
+              ? 'border-[#b89a66] bg-[#fbf4e5]/95 text-[#5d4b2d] ring-2 ring-[#b89a66]/40'
               : isSelected
-                ? 'border-cyan-300 bg-slate-900/95 text-white ring-2 ring-cyan-400/40'
-                : 'border-white/75 bg-slate-900/80 text-white hover:scale-105 hover:border-amber-300',
+                ? 'border-[#728d7b] bg-[#f5f8f3]/96 text-[#30483a] ring-2 ring-[#728d7b]/35'
+                : 'border-white/90 bg-[#fffdf8]/95 text-[#39463e] hover:border-[#b89a66]',
           ].join(' ')}
         >
           {isSpotlightTarget && (

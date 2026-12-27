@@ -61,7 +61,7 @@ export function WorldOverviewPage() {
   }
   const handleOpenChapter = (chapter: ChapterBuilding) => handleSelectBuilding(chapter.subjectId, chapter.id)
   const handleSelectChapterFromObservatory = (chapter: ChapterBuilding) => handleOpenChapter(chapter)
-  const handleMilestoneCompleted = (chapterId: string, milestone: 'recall' | 'teach_back' | 'application') => {
+  const handleMilestoneCompleted = (chapterId: string, milestone: 'recall' | 'teach_back' | 'application' | 'prove_it') => {
     setIslands((prev) => prev.map((island) => ({ ...island, chapters: island.chapters.map((chapter) => chapter.id === chapterId ? advanceChapterMilestone(chapter, milestone) : chapter) })))
     const changedSubject = islands.find((island) => island.chapters.some((chapter) => chapter.id === chapterId))?.id
     if (changedSubject) {

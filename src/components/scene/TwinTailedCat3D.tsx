@@ -84,10 +84,10 @@ export function TwinTailedCat3D({
     }
   })
 
-  const furPrimary = '#4C1D95'
-  const furHighlight = '#7C3AED'
-  const creamFur = '#FEF3C7'
-  const goldAccent = '#FBBF24'
+  const furPrimary = '#44375D'
+  const furHighlight = '#78658E'
+  const creamFur = '#E9E1D5'
+  const goldAccent = '#B89A66'
 
   return (
     <group position={position} scale={0.78}>
@@ -168,7 +168,7 @@ export function TwinTailedCat3D({
               <meshStandardMaterial
                 color="#FDE047"
                 emissive="#F59E0B"
-                emissiveIntensity={hasPriority ? 1.25 : 0.75}
+                emissiveIntensity={hasPriority ? 0.75 : 0.38}
               />
             </mesh>
             <mesh position={[0, 0, 0.024]} scale={[0.45, 0.95, 0.5]}>
@@ -182,9 +182,9 @@ export function TwinTailedCat3D({
         <mesh position={[0, 0.12, 0.19]} rotation={[0, 0, Math.PI / 4]}>
           <octahedronGeometry args={[0.035, 0]} />
           <meshStandardMaterial
-            color={hasPriority ? '#FBBF24' : '#38BDF8'}
-            emissive={hasPriority ? '#F59E0B' : '#0EA5E9'}
-            emissiveIntensity={1.1}
+            color={hasPriority ? '#D1AF6C' : '#B8A5CF'}
+            emissive={hasPriority ? '#9E7E42' : '#766489'}
+            emissiveIntensity={0.42}
           />
         </mesh>
 
@@ -236,8 +236,8 @@ export function TwinTailedCat3D({
               <coneGeometry args={[0.068, 0.28, 8]} />
               <meshStandardMaterial
                 color={goldAccent}
-                emissive={hasPriority ? '#F59E0B' : '#A855F7'}
-                emissiveIntensity={0.65}
+                emissive={hasPriority ? '#9E7E42' : '#766489'}
+                emissiveIntensity={0.32}
               />
             </mesh>
           </group>
@@ -259,9 +259,9 @@ export function TwinTailedCat3D({
             <mesh position={[0, 0.14, 0]}>
               <coneGeometry args={[0.068, 0.28, 8]} />
               <meshStandardMaterial
-                color="#38BDF8"
-                emissive={hasPriority ? '#FBBF24' : '#38BDF8'}
-                emissiveIntensity={0.65}
+                color="#8E7AA5"
+                emissive={hasPriority ? '#B89A66' : '#75648A'}
+                emissiveIntensity={0.32}
               />
             </mesh>
           </group>

@@ -88,7 +88,7 @@ export function ArchipelagoCanvas({
             color="#7DD3FC"
           />
 
-          <EnvironmentSky3D motionPaused={motionPaused} />
+          <EnvironmentSky3D />
 
           {islands.map((island) => (
             <SubjectIsland3D

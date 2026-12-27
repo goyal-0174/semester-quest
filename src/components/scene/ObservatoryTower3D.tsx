@@ -66,7 +66,7 @@ export function ObservatoryTower3D({
   }, [ox, oz])
 
   const telescopeWorldLocalOrigin = useMemo(
-    () => new THREE.Vector3(ox, oy + 5.3, oz),
+    () => new THREE.Vector3(ox, oy + 7.0, oz),
     [ox, oy, oz],
   )
 
@@ -135,6 +135,7 @@ export function ObservatoryTower3D({
   )
 
   useFrame((state, delta) => {
+    if (motionPaused) return
     const dt = Math.min(delta, 0.05)
 
     // Aim telescope smoothly toward target priority chapter (or gentle idle sweep)
@@ -156,8 +157,6 @@ export function ObservatoryTower3D({
         dt * 3.0,
       )
     }
-
-    if (motionPaused) return
 
     if (beamShaderRef.current) {
       beamShaderRef.current.uniforms.uTime.value += dt
@@ -257,6 +256,16 @@ export function ObservatoryTower3D({
           <meshStandardMaterial color="#77766D" roughness={0.84} />
         </mesh>
 
+        {/* A glazed observatory dome anchors the telescope and softens the old tower silhouette. */}
+        <mesh position={[0, 6.28, 0]} castShadow receiveShadow>
+          <sphereGeometry args={[1.12, 32, 18, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshStandardMaterial color="#91A6AA" metalness={0.16} roughness={0.38} transparent opacity={0.88} />
+        </mesh>
+        <mesh position={[0, 6.31, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[1.1, 0.075, 10, 40]} />
+          <meshStandardMaterial color="#B89A66" metalness={0.36} roughness={0.46} />
+        </mesh>
+
         {/* Subtle dressed-stone buttresses reinforce the historic tower drum. */}
         <group>
           {[0, 1, 2, 3].map((i) => {
@@ -299,14 +308,14 @@ export function ObservatoryTower3D({
         )}
 
         {/* Observatory label */}
-        <Html position={[0, 7.9, 0]} center distanceFactor={24} zIndexRange={[20, 0]}>
+        <Html position={[0, 8.2, 0]} center distanceFactor={24} zIndexRange={[20, 0]}>
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation()
               onSelectObservatory()
             }}
-            className="pointer-events-auto whitespace-nowrap rounded-full border border-violet-300/80 bg-[#1E1038]/90 px-3 py-1 text-[11px] font-semibold text-violet-100 shadow-lg backdrop-blur-sm transition hover:scale-105 hover:border-amber-300"
+            className="pointer-events-auto whitespace-nowrap rounded-full border border-[#c7d2ce] bg-[#fffdf8]/95 px-3 py-1 text-[11px] font-semibold text-slate-700 shadow-md backdrop-blur-sm transition hover:border-[#b49a68]"
           >
             Observatory {hasPriority ? '· Tracking' : '· Clear'}
           </button>
@@ -315,14 +324,14 @@ export function ObservatoryTower3D({
 
       {/* Twin-Tailed Cat Guardian perched atop the ruined tower parapet */}
       <TwinTailedCat3D
-        position={[0, 6.26, 0]}
+        position={[1.36, 6.17, 0.12]}
         lookTargetDir={targetMetrics?.dirNorm ?? null}
         hasPriority={hasPriority}
         motionPaused={motionPaused}
       />
 
       {/* Rotating Gimbaled Brass & Cobalt Telescope + Volumetric Golden Spotlight */}
-      <group ref={turretYawRef} position={[0, 5.15, 0]}>
+      <group ref={turretYawRef} position={[0, 6.72, 0]}>
         {/* Brass mount ring */}
         <mesh rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[1.28, 0.08, 8, 24]} />

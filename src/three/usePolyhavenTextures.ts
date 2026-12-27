@@ -1,14 +1,14 @@
 import { useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
-import forestDiffuse from '@/assets/textures/polyhaven/forrest_ground_01_diff_1k.jpg'
-import forestNormal from '@/assets/textures/polyhaven/forrest_ground_01_nor_gl_1k.jpg'
-import forestRoughness from '@/assets/textures/polyhaven/forrest_ground_01_rough_1k.jpg'
-import cliffDiffuse from '@/assets/textures/polyhaven/cliff_side_diff_1k.jpg'
-import cliffNormal from '@/assets/textures/polyhaven/cliff_side_nor_gl_1k.jpg'
-import cliffRoughness from '@/assets/textures/polyhaven/cliff_side_rough_1k.jpg'
-import masonryDiffuse from '@/assets/textures/polyhaven/old_stone_wall_diff_1k.jpg'
-import masonryNormal from '@/assets/textures/polyhaven/old_stone_wall_nor_gl_1k.jpg'
-import masonryRoughness from '@/assets/textures/polyhaven/old_stone_wall_rough_1k.jpg'
+import forestDiffuse from '@/assets/textures/polyhaven/forrest_ground_01_diff_1k.webp'
+import forestNormal from '@/assets/textures/polyhaven/forrest_ground_01_nor_gl_1k.webp'
+import forestRoughness from '@/assets/textures/polyhaven/forrest_ground_01_rough_1k.webp'
+import cliffDiffuse from '@/assets/textures/polyhaven/cliff_side_diff_1k.webp'
+import cliffNormal from '@/assets/textures/polyhaven/cliff_side_nor_gl_1k.webp'
+import cliffRoughness from '@/assets/textures/polyhaven/cliff_side_rough_1k.webp'
+import masonryDiffuse from '@/assets/textures/polyhaven/old_stone_wall_diff_1k.webp'
+import masonryNormal from '@/assets/textures/polyhaven/old_stone_wall_nor_gl_1k.webp'
+import masonryRoughness from '@/assets/textures/polyhaven/old_stone_wall_rough_1k.webp'
 
 export interface PbrMapSet {
   map: THREE.Texture

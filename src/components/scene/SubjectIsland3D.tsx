@@ -75,6 +75,7 @@ export function SubjectIsland3D({
 
   const isFocused = focusedIslandId === island.id
   const startedChapters = island.chapters.filter((chapter) => chapter.stage > 0).length
+  const revisitChapters = island.chapters.filter((chapter) => chapter.state === 'fading').length
   const matchingChapters = stateFilter === 'all'
     ? startedChapters
     : island.chapters.filter((chapter) => chapter.state === stateFilter).length
@@ -185,7 +186,9 @@ export function SubjectIsland3D({
           </span>
           <span className="ml-3.5 mt-0.5 block text-[10px] font-medium text-slate-600">
             {stateFilter === 'all'
-              ? `${startedChapters} of ${island.chapters.length} started`
+              ? revisitChapters > 0
+                ? `${revisitChapters} chapter${revisitChapters === 1 ? '' : 's'} to revisit · ${startedChapters} assessed`
+                : `${startedChapters} of ${island.chapters.length} assessed`
               : `${matchingChapters} of ${island.chapters.length} match filter`}
           </span>
         </button>

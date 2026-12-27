@@ -704,7 +704,7 @@ export function getSpotlightTarget(
   island: SubjectIsland,
   requestedChapterId?: string | null,
 ): ChapterBuilding | null {
-  const eligible = island.chapters.filter(hasDemonstratedEvidence)
+  const eligible = island.chapters.filter((chapter) => chapter.state === 'fading' && hasDemonstratedEvidence(chapter))
   const requested = eligible.find((chapter) => chapter.id === requestedChapterId)
   if (requested) return requested
 
@@ -723,14 +723,28 @@ export function getSpotlightTarget(
  */
 export function advanceChapterMilestone(
   chapter: ChapterBuilding,
-  milestone: 'recall' | 'teach_back' | 'application',
+  milestone: 'recall' | 'teach_back' | 'application' | 'prove_it',
 ): ChapterBuilding {
+  if (milestone === 'prove_it') {
+    return {
+      ...chapter,
+      stage: 5,
+      state: 'solid',
+      recallScore: Math.max(chapter.recallScore ?? 0, 88),
+      lastAssessed: 'Just now · delayed check',
+      nextReassessment: 'In 30 days',
+      attentionReason: 'A delayed, source-free recall check was passed.',
+      recommendedActivity: 'Maintain through a later retrieval check',
+      revisionPriority: 10,
+    }
+  }
+
   if (milestone === 'recall') {
     const nextStage = Math.max(chapter.stage, 2) as BuildingStage
     return {
       ...chapter,
       stage: nextStage,
-      state: nextStage >= 3 ? 'solid' : 'under_construction',
+      state: chapter.state === 'solid' ? 'solid' : 'under_construction',
       recallScore: Math.max(chapter.recallScore ?? 0, 82),
       lastAssessed: 'Just now',
       nextReassessment: 'Teach-back step ready',
@@ -744,7 +758,7 @@ export function advanceChapterMilestone(
     return {
       ...chapter,
       stage: nextStage,
-      state: 'solid',
+      state: chapter.state === 'solid' ? 'solid' : 'under_construction',
       explanationScore: Math.max(chapter.explanationScore ?? 0, 86),
       lastAssessed: 'Just now',
       nextReassessment: 'In 7 days (delayed check)',
@@ -757,16 +771,15 @@ export function advanceChapterMilestone(
   return {
     ...chapter,
     stage: nextStage,
-    state: 'solid',
+    state: chapter.state === 'solid' ? 'solid' : 'under_construction',
     recallScore: Math.max(chapter.recallScore ?? 0, 88),
     explanationScore: Math.max(chapter.explanationScore ?? 0, 88),
     applicationScore: Math.max(chapter.applicationScore ?? 0, 90),
     lastAssessed: 'Just now',
-    nextReassessment: 'In 14 days (delayed retention)',
-    attentionReason: 'Transfer application verified; new upper storey unlocked.',
-    repeatedMistakes: [],
-    recommendedActivity: 'Maintained — delayed retention interval set',
-    revisionPriority: 10,
+    nextReassessment: 'Delayed source-free check follows the retention interval',
+    attentionReason: 'Application demonstrated; delayed retention still needs a source-free check.',
+    recommendedActivity: 'Complete Prove It after the retention interval',
+    revisionPriority: 30,
   }
 }
 
