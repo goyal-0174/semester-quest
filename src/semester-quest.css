@@ -116,3 +116,6 @@
   .quick-actions-panel>button small{font-size:7px}
   .feature-rail{margin-top:12px}
 }
+
+/* The footer belongs to the main column, not a sibling flex column. */
+.sq-main-column{min-width:0;flex:1;display:flex;flex-direction:column}
