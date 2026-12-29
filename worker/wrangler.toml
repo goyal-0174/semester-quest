@@ -12,8 +12,8 @@ vars = { ENVIRONMENT = "production" }
 
 [[d1_databases]]
 binding = "DB"
-database_name = "semester-quest"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_name = "semester-quest-db"
+database_id = "5e4f1b31-6a58-4711-ab99-7bfcab2468df"
 migrations_dir = "migrations"
 
 # Configure FRONTEND_ORIGIN with `wrangler secret put` or an environment-specific
