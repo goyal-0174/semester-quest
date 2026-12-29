@@ -52,6 +52,10 @@ export interface ChapterBuilding {
   recommendedActivity: string
   /** Higher number = higher revision urgency for the Observatory spotlight */
   revisionPriority: number
+  /** Independent from the six-stage progression; a student can advance elsewhere while this remains true. */
+  needsRevision?: boolean
+  /** Compact audit trail used by the Observatory to detect repeated forgetting. */
+  revisionHistory?: Array<{ date: string; reason: string; score?: number }>
   learningPrompt: LearningPromptSample
 }
 

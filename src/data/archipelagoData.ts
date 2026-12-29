@@ -46,12 +46,12 @@ export const KNOWLEDGE_STATE_3D_META: Record<
 }
 
 export const STAGE_LABELS: Record<BuildingStage, string> = {
-  0: 'Stage 0 · Blueprint Ghost',
-  1: 'Stage 1 · Scaffolding Erected',
-  2: 'Stage 2 · Ground Storey Built',
-  3: 'Stage 3 · Teach-Back Storey',
-  4: 'Stage 4 · Applied Wing Added',
-  5: 'Stage 5 · Mastered Landmark',
+  0: 'Level 0 · Not Started',
+  1: 'Level 1 · Introduction',
+  2: 'Level 2 · Basic Understanding',
+  3: 'Level 3 · Application',
+  4: 'Level 4 · Testing',
+  5: 'Level 5 · Mastered',
 }
 
 const CORE_SUBJECT_ISLANDS: SubjectIsland[] = [
@@ -678,7 +678,16 @@ const macroeconomicsIsland: SubjectIsland = {
 export const INITIAL_SUBJECT_ISLANDS: SubjectIsland[] = [
   ...CORE_SUBJECT_ISLANDS,
   macroeconomicsIsland,
-]
+].map((island) => ({
+  ...island,
+  chapters: island.chapters.map((chapter) => ({
+    ...chapter,
+    needsRevision: chapter.needsRevision ?? chapter.state === 'fading',
+    revisionHistory: chapter.revisionHistory ?? (chapter.state === 'fading'
+      ? [{ date: chapter.lastAssessed, reason: chapter.attentionReason, score: meanDemonstratedScore(chapter) }]
+      : []),
+  })),
+}))
 
 /** An unstudied blueprint is never evidence of weak mastery or a revision need. */
 export function hasDemonstratedEvidence(chapter: ChapterBuilding): boolean {
@@ -704,15 +713,21 @@ export function getSpotlightTarget(
   island: SubjectIsland,
   requestedChapterId?: string | null,
 ): ChapterBuilding | null {
-  const eligible = island.chapters.filter((chapter) => chapter.state === 'fading' && hasDemonstratedEvidence(chapter))
+  const eligible = island.chapters.filter((chapter) => hasDemonstratedEvidence(chapter) && (chapter.needsRevision || (chapter.revisionHistory?.length ?? 0) > 0 || chapter.state === 'fading'))
   const requested = eligible.find((chapter) => chapter.id === requestedChapterId)
   if (requested) return requested
 
   return [...eligible].sort((a, b) => {
     const scoreA = meanDemonstratedScore(a)
     const scoreB = meanDemonstratedScore(b)
-    const needA = a.revisionPriority * 0.68 + (100 - scoreA) * 0.32
-    const needB = b.revisionPriority * 0.68 + (100 - scoreB) * 0.32
+    const revisionA = a.needsRevision ? 18 : 0
+    const revisionB = b.needsRevision ? 18 : 0
+    const historyA = Math.min(15, (a.revisionHistory?.length ?? 0) * 3)
+    const historyB = Math.min(15, (b.revisionHistory?.length ?? 0) * 3)
+    const misconceptionA = Math.min(15, a.repeatedMistakes.length * 5)
+    const misconceptionB = Math.min(15, b.repeatedMistakes.length * 5)
+    const needA = a.revisionPriority * 0.42 + (100 - scoreA) * 0.38 + revisionA + historyA + misconceptionA
+    const needB = b.revisionPriority * 0.42 + (100 - scoreB) * 0.38 + revisionB + historyB + misconceptionB
     return needB - needA || scoreA - scoreB || b.revisionPriority - a.revisionPriority
   })[0] ?? null
 }
@@ -730,6 +745,7 @@ export function advanceChapterMilestone(
       ...chapter,
       stage: 5,
       state: 'solid',
+      needsRevision: false,
       recallScore: Math.max(chapter.recallScore ?? 0, 88),
       lastAssessed: 'Just now · delayed check',
       nextReassessment: 'In 30 days',
@@ -745,6 +761,7 @@ export function advanceChapterMilestone(
       ...chapter,
       stage: nextStage,
       state: chapter.state === 'solid' ? 'solid' : 'under_construction',
+      needsRevision: chapter.needsRevision,
       recallScore: Math.max(chapter.recallScore ?? 0, 82),
       lastAssessed: 'Just now',
       nextReassessment: 'Teach-back step ready',
@@ -759,6 +776,7 @@ export function advanceChapterMilestone(
       ...chapter,
       stage: nextStage,
       state: chapter.state === 'solid' ? 'solid' : 'under_construction',
+      needsRevision: chapter.needsRevision,
       explanationScore: Math.max(chapter.explanationScore ?? 0, 86),
       lastAssessed: 'Just now',
       nextReassessment: 'In 7 days (delayed check)',
@@ -772,6 +790,7 @@ export function advanceChapterMilestone(
     ...chapter,
     stage: nextStage,
     state: chapter.state === 'solid' ? 'solid' : 'under_construction',
+    needsRevision: chapter.needsRevision,
     recallScore: Math.max(chapter.recallScore ?? 0, 88),
     explanationScore: Math.max(chapter.explanationScore ?? 0, 88),
     applicationScore: Math.max(chapter.applicationScore ?? 0, 90),

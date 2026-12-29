@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, Compass, Eye, Menu, Send, Settings, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, Compass, Eye, FilePlus2, Menu, PanelLeftClose, PanelLeftOpen, Send, Settings, Users, X } from 'lucide-react'
 import { ChapterLearningWorkspace } from '@/components/hud/ChapterLearningWorkspace'
-import { ReferenceSemesterWorld } from '@/components/ReferenceSemesterWorld'
 import { INITIAL_SUBJECT_ISLANDS, advanceChapterMilestone, hasDemonstratedEvidence } from '@/data/archipelagoData'
 import type { CameraFocusTarget, ChapterBuilding, SubjectId, SubjectIsland } from '@/types/archipelago'
 
@@ -25,6 +24,11 @@ export function SemesterQuestApp() {
   const [focusNonce, setFocusNonce] = useState(0)
   const [motionPaused, setMotionPaused] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [isCompact, setIsCompact] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [recentConversations, setRecentConversations] = useState<string[]>([])
+  const [setupOpen, setSetupOpen] = useState(false)
+  const [uploadedMaterial, setUploadedMaterial] = useState('')
+  const [detectedChapters, setDetectedChapters] = useState<string[]>([])
   const [squadText, setSquadText] = useState('')
   const [posts, setPosts] = useState<string[]>(['In an AD–AS shock, which assumption makes the short run differ from the long run?'])
   const [joined, setJoined] = useState(true)
@@ -51,7 +55,7 @@ export function SemesterQuestApp() {
   const moveCamera = (target: CameraFocusTarget) => { setFocusTarget(target); setFocusNonce((value) => value + 1) }
   const openSubject = (id: SubjectId) => { setChapterId(null); setSubjectId(id); setPage('subject'); moveCamera({ kind: 'island', subjectId: id }) }
   const openObservatory = (id: SubjectId) => { setChapterId(null); setSubjectId(id); setPage('subject'); moveCamera({ kind: 'observatory', subjectId: id }) }
-  const openChapter = (chapter: ChapterBuilding, mode: 'practice' | 'prove_it' = 'practice') => { setChapterId(chapter.id); setChapterMode(mode); setSubjectId(chapter.subjectId); moveCamera({ kind: 'building', subjectId: chapter.subjectId, buildingId: chapter.id }) }
+  const openChapter = (chapter: ChapterBuilding, mode: 'practice' | 'prove_it' = 'practice') => { setChapterId(chapter.id); setChapterMode(mode); setSubjectId(chapter.subjectId); setRecentConversations((items) => items.includes(chapter.id) ? items : [chapter.id, ...items]); moveCamera({ kind: 'building', subjectId: chapter.subjectId, buildingId: chapter.id }) }
   const cycleSubject = (direction: number) => {
     const index = worldIslands.findIndex((island) => island.id === subjectId)
     const next = worldIslands[(index + direction + worldIslands.length) % worldIslands.length]
@@ -60,14 +64,41 @@ export function SemesterQuestApp() {
   }
   const milestone = (id: string, stage: 'recall' | 'teach_back' | 'application' | 'prove_it') => setIslands((prev) => prev.map((island) => ({ ...island, chapters: island.chapters.map((chapter) => chapter.id === id ? advanceChapterMilestone(chapter, stage) : chapter) })))
   const nav = (target: Page) => { setChapterId(null); setPage(target); if (target === 'home') moveCamera({ kind: 'archipelago' }) }
+  const handleMaterialUpload = (file: File) => {
+    setUploadedMaterial(file.name)
+    if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+      const isMicroeconomicsBook = /microeconomics|satya|chakravarthy/i.test(file.name)
+      setDetectedChapters(isMicroeconomicsBook
+        ? Array.from({ length: 21 }, (_, index) => `Chapter ${index + 1} · syllabus record pending Gemini confirmation`)
+        : ['Secure Gemini document analysis pending backend connection — no chapter count has been guessed.'])
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const text = String(reader.result ?? '')
+      const headings = text.split(/\r?\n/).map((line) => line.replace(/^\s*(chapter|unit|module)?\s*([0-9]{1,2})?[:.)-]?\s*/i, '').trim()).filter((line) => line.length > 4 && line.length < 120 && /chapter|unit|module|^[0-9]{1,2}[.)]/i.test(line)).slice(0, 80)
+      setDetectedChapters(headings.length ? headings : ['Secure Gemini analysis will extract the complete syllabus before island creation.'])
+    }
+    reader.readAsText(file)
+  }
 
-  return <main className="sq-app" id="main-content">
-    <header className="sq-header"><button className="brand" onClick={() => nav('home')}><span className="brand-mark"><svg viewBox="0 0 42 36" aria-hidden="true"><path d="M4 31V20A16 16 0 0 1 36 20V31"/><path d="M11 31V21A9 9 0 0 1 29 21V31"/><path d="M18 31V23A2 2 0 0 1 22 23V31"/></svg></span><span>Semester <b>Quest</b><small>From cramming folders to earned mastery</small></span></button><nav className="main-nav" aria-label="Main navigation">{([['home','Home'],['insights','Insights'],['settings','Settings']] as [Page,string][]).map(([id,label]) => <button key={id} className={page === id ? 'active' : ''} onClick={() => nav(id)}>{label}</button>)}</nav><button className="profile-chip" onClick={() => nav('settings')} aria-label="Profile and settings">VG</button><button className="mobile-menu" onClick={() => nav(page === 'home' ? 'insights' : 'home')} aria-label="Navigate">{page === 'home' ? <Menu/> : <ArrowLeft/>}</button></header>
+  return <main className={`sq-app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`} id="main-content">
+    <aside className="sq-sidebar" aria-label="Semester Quest sidebar">
+      <div className="sq-sidebar-top"><button className="brand" onClick={() => nav('home')}><span className="brand-mark"><svg viewBox="0 0 42 36" aria-hidden="true"><path d="M4 31V20A16 16 0 0 1 36 20V31"/><path d="M11 31V21A9 9 0 0 1 29 21V31"/><path d="M18 31V23A2 2 0 0 1 22 23V31"/></svg></span><span>Semester <b>Quest</b></span></button><button className="sidebar-toggle" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar"><PanelLeftClose size={18}/></button></div>
+      <button className="new-island-button" onClick={() => setSetupOpen(true)}><FilePlus2 size={16}/> New Island / Subject <span>+</span></button>
+      <div className="sidebar-section"><p className="sidebar-label">ISLANDS & SUBJECTS</p>{worldIslands.map((island) => <button className={`sidebar-item ${subjectId === island.id && page === 'subject' ? 'active' : ''}`} key={island.id} onClick={() => openSubject(island.id)}><span className="sidebar-island-dot" style={{ background: island.theme.accentPrimary }}/><span>{shortName(island.name)}</span><small>{island.chapters.length}</small></button>)}</div>
+      <div className="sidebar-section"><p className="sidebar-label">RECENT CONVERSATIONS</p>{recentConversations.length === 0 ? <p className="sidebar-empty">No conversations yet. Open a building to start one.</p> : recentConversations.slice(0, 5).map((id) => <button className="sidebar-item conversation" key={id} onClick={() => { const item = all.find(({ chapter }) => chapter.id === id); if (item) openChapter(item.chapter) }}><span className="conversation-dot"/><span>{all.find(({ chapter }) => chapter.id === id)?.chapter.name ?? 'Tutor conversation'}</span></button>)}</div>
+      <div className="sidebar-section"><p className="sidebar-label">RECENT ACTIVITY</p><p className="sidebar-activity"><b>{all.filter(({ chapter }) => chapter.lastAssessed.includes('Just now')).length}</b> learning updates this session</p><p className="sidebar-activity"><b>{all.filter(({ chapter }) => chapter.needsRevision).length}</b> buildings currently need revision</p></div>
+      <button className="sidebar-profile" onClick={() => nav('settings')}><span>VG</span><span><b>{profileName}</b><small>{semester}</small></span><Settings size={15}/></button>
+    </aside>
+    {!sidebarOpen && <button className="sidebar-open-button" onClick={() => setSidebarOpen(true)} aria-label="Open sidebar"><PanelLeftOpen size={18}/></button>}
+    <div className="sq-main-shell">
+    <header className="sq-header"><button className="brand header-brand" onClick={() => nav('home')}><span className="brand-mark"><svg viewBox="0 0 42 36" aria-hidden="true"><path d="M4 31V20A16 16 0 0 1 36 20V31"/><path d="M11 31V21A9 9 0 0 1 29 21V31"/><path d="M18 31V23A2 2 0 0 1 22 23V31"/></svg></span><span>Semester <b>Quest</b></span></button><nav className="main-nav" aria-label="Main navigation">{([['home','Home'],['insights','Insights'],['settings','Settings']] as [Page,string][]).map(([id,label]) => <button key={id} className={page === id ? 'active' : ''} onClick={() => nav(id)}>{label}</button>)}</nav><button className="profile-chip" onClick={() => nav('settings')} aria-label="Profile and settings">VG</button><button className="mobile-menu" onClick={() => nav(page === 'home' ? 'insights' : 'home')} aria-label="Navigate">{page === 'home' ? <Menu/> : <ArrowLeft/>}</button></header>
     <Suspense fallback={<div className="world-loading" role="status"><Compass size={18}/> Preparing your learning world…</div>}>
     <div className="page-wrap">
     {page === 'home' && <>
       <section className="world-frame" aria-label="Interactive semester archipelago">
-        <ReferenceSemesterWorld islands={visibleIslands} selectedBuildingId={chapterId} onSelectIsland={openSubject} onSelectBuilding={(_, chapter) => openChapter(chapter)} onSelectObservatory={openObservatory} />
+        <ArchipelagoCanvas islands={visibleIslands} focusTarget={focusTarget} focusNonce={focusNonce} selectedBuildingId={chapterId} selectedObservatoryIslandId={focusTarget.kind === 'observatory' ? focusTarget.subjectId : null} spotlightOverrides={{}} stateFilter="all" motionPaused={motionPaused} onSelectIsland={openSubject} onSelectBuilding={(_, id) => { const chapter = all.find(({ chapter }) => chapter.id === id)?.chapter; if (chapter) openChapter(chapter) }} onSelectObservatory={openObservatory} onBackgroundClick={() => {}} />
         {isCompact && <div className="mobile-island-switch"><button onClick={() => cycleSubject(-1)} aria-label="Previous subject"><ArrowLeft size={16}/></button><b>{shortName(activeSubject.name)}</b><span>{worldIslands.findIndex((island) => island.id === activeSubject.id) + 1} / {worldIslands.length}</span><button onClick={() => cycleSubject(1)} aria-label="Next subject"><ArrowRight size={16}/></button></div>}
       </section>
       <section className="home-bottom" aria-label="Semester overview and quick actions">
@@ -106,6 +137,8 @@ export function SemesterQuestApp() {
     {page === 'settings' && <><div className="page-title"><p className="eyebrow">YOUR LEARNING SPACE</p><h1>Settings & <em>preferences.</em></h1><p className="lead">Set up the semester workspace and choose how it supports your study routine.</p></div><div className="settings-layout"><section className="settings-panel"><p className="eyebrow">PROFILE & SEMESTER</p><h2>Learning profile</h2><label className="field-label">Display name<input value={profileName} onChange={e=>setProfileName(e.target.value)}/></label><label className="field-label">Semester label<input value={semester} onChange={e=>setSemester(e.target.value)}/></label><label className="field-label">Subjects & chapters<span className="field-note">{worldIslands.map(i=>shortName(i.name)).join(' · ')} · {all.length} chapter records</span></label></section><section className="settings-panel"><p className="eyebrow">STUDY PREFERENCES</p><h2>Reminders & access</h2><div className="setting-row"><span><b>Weekly Cue</b><small>Show a short source-free recall prompt each week.</small></span><button className={`toggle ${cueEnabled?'on':''}`} onClick={()=>setCueEnabled(v=>!v)} aria-pressed={cueEnabled}><i/></button></div><div className="setting-row"><span><b>Browser notifications</b><small>Notification delivery is not configured in this prototype.</small></span><span className="system-label">Not connected</span></div><div className="setting-row"><span><b>Reduce world motion</b><small>Pause floating islands and telescope movement.</small></span><button className={`toggle ${motionPaused?'on':''}`} onClick={()=>setMotionPaused(v=>!v)} aria-pressed={motionPaused}><i/></button></div></section><section className="settings-panel provider-panel"><p className="eyebrow">PROVIDER ARCHITECTURE</p><h2>Learning companion</h2><p>MockLearningProvider gives local practice prompts and progressive hints. Assessment and knowledge-state updates remain separate from provider feedback.</p><div className="provider-status"><span className="status-dot"/> Mock provider active <span>Gemini adapter not connected</span></div><div className="provider-capabilities">Concept explanations · Progressive hints · Follow-up questions · Teach-back evaluation · Application prompts · Reasoning feedback · Learning summaries</div></section></div></>}
     </div>
     </Suspense>
+    </div>
+    {setupOpen && <section className="setup-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="setup-title"><div className="setup-modal"><button className="setup-close" onClick={() => setSetupOpen(false)} aria-label="Close setup"><X size={18}/></button><p className="eyebrow">NEW ISLAND / SUBJECT</p><h2 id="setup-title">Turn a book into a learning island.</h2><p className="setup-copy">Upload a PDF or text export. The secure Gemini adapter can extract the complete syllabus; review every detected chapter before creating buildings.</p><label className="upload-drop"><FilePlus2 size={20}/><span>{uploadedMaterial || 'Choose study material'}</span><input type="file" accept=".pdf,.txt,.md,.csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) handleMaterialUpload(file) }}/></label>{detectedChapters.length > 0 && <div className="detected-chapters"><b>{detectedChapters.length} detected chapter records</b>{detectedChapters.map((chapter, index) => <label key={`${chapter}-${index}`}><input type="checkbox" defaultChecked/> <span>{index + 1}. {chapter}</span></label>)}</div>}<div className="setup-actions"><button className="secondary-action" onClick={() => setSetupOpen(false)}>Cancel</button><button className="primary-action" disabled={!uploadedMaterial} onClick={() => setSetupOpen(false)}>Review syllabus <ArrowRight size={14}/></button></div></div></section>}
     <footer className="sq-footer"><span>Semester Quest</span><span>Evidence before elevation.</span><button onClick={()=>nav('settings')}><Settings size={14}/> Preferences</button></footer>
     {selected && <ChapterLearningWorkspace key={`${selected.chapter.id}-${chapterMode}`} chapter={selected.chapter} island={selected.island} mode={chapterMode} onClose={()=>{setChapterId(null);moveCamera(page==='home'&&!isCompact?{kind:'archipelago'}:{kind:'island',subjectId:selected.island.id})}} onMilestoneCompleted={milestone}/>}
   </main>

@@ -173,7 +173,7 @@ export function ObservatoryDashboard({
                       style={{ backgroundColor: meta.dotColor }}
                       aria-hidden="true"
                     />
-                    {meta.label}
+                    {meta.label}{chapter.needsRevision && <span className="rounded-full bg-rose-400/20 px-1.5 py-0.5 text-[10px] text-rose-200">Needs Revision</span>}
                   </span>
                   <span className="inline-flex items-center gap-1 text-violet-200">
                     <Sparkles className="h-3 w-3" aria-hidden="true" />
