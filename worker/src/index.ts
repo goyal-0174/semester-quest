@@ -18,9 +18,11 @@ import {
   type SessionPrincipal,
   type SessionRow,
 } from './security'
+import { handleLearning, learningError } from './learning'
 
 export interface Env {
   DB: D1Database
+  GEMINI_API_KEY?: string
   FRONTEND_ORIGIN?: string
   ENVIRONMENT?: string
 }
@@ -163,11 +165,22 @@ export default {
         return withCors(await logout(request, env, id), request, env)
       }
 
+      if (request.method === 'POST' && url.pathname === '/api/learning') {
+        const principal = await currentPrincipal(request, env)
+        if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
+        const body = await parseJson<unknown>(request)
+        return withCors(json(await handleLearning(body, env, principal), { status: 200 }, id), request, env)
+      }
+
       return withCors(errorResponse('NOT_FOUND', 'Route not found', 404, id), request, env)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unexpected server error'
-      const isClientError = /Content-Type|displayName|JSON/i.test(message)
-      return withCors(errorResponse(isClientError ? 'BAD_REQUEST' : 'INTERNAL_ERROR', isClientError ? message : 'Request could not be completed', isClientError ? 400 : 500, id), request, env)
+      const learningFailure = learningError(error)
+      const isLearningError = /operation is invalid|stage is invalid|context is required|message is required|attempt is required|chapterId|selectedSources|previousAttempts|learningHistory|Chapter not found|Learning service/i.test(message) || (error instanceof Error && error.name === 'GeminiError')
+      const code = isLearningError ? learningFailure.code : (/Content-Type|displayName|JSON/i.test(message) ? 'BAD_REQUEST' : 'INTERNAL_ERROR')
+      const status = isLearningError ? learningFailure.status : (code === 'BAD_REQUEST' ? 400 : 500)
+      const publicMessage = isLearningError ? learningFailure.message : (code === 'BAD_REQUEST' ? message : 'Request could not be completed')
+      return withCors(errorResponse(code, publicMessage, status, id), request, env)
     }
   },
 }
