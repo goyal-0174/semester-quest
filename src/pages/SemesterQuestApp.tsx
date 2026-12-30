@@ -4,7 +4,8 @@ import { ChapterLearningWorkspace } from '@/components/hud/ChapterLearningWorksp
 import { INITIAL_SUBJECT_ISLANDS, advanceChapterMilestone, hasDemonstratedEvidence } from '@/data/archipelagoData'
 import { authenticatedFetch, ensureAuthenticated } from '@/services/auth'
 import { uploadDocument, type UploadResult, type UploadStage } from '@/services/documentUpload'
-import type { CameraFocusTarget, ChapterBuilding, SubjectId, SubjectIsland } from '@/types/archipelago'
+import { cleanCourseName, mergeCatalogCourses, type CatalogCourse } from '@/services/courseCatalog'
+import type { CameraFocusTarget, ChapterBuilding, SubjectId } from '@/types/archipelago'
 
 type Page = 'home' | 'subject' | 'insights' | 'squad' | 'settings'
 const ArchipelagoCanvas = lazy(() => import('@/components/scene/ArchipelagoCanvas').then((module) => ({ default: module.ArchipelagoCanvas })))
@@ -16,66 +17,33 @@ const states = {
   solid: { title: 'Solid', text: 'Demonstrated and retained', color: 'solid' },
 } as const
 
-type CatalogChapter = {
-  id: string
-  title: string
-  summary: string
-  order: number
-  building?: { architecture: string | null; localPosition: [number, number, number]; state: string | null; stage: number; revisionPriority: number; needsRevision: boolean; recommendedActivity: string }
-  progress?: { recallScore: number | null; teachBackScore: number | null; applicationScore: number | null; openRevision: { reason: string; priority: number } | null }
+const ACTIVE_SUBJECT_KEY = 'semester-quest.active-subject'
+const ACTIVE_CHAPTER_KEY = 'semester-quest.active-chapter'
+
+function readStored(key: string): string | null {
+  try { return window.localStorage.getItem(key) } catch { return null }
 }
 
-const SUBJECT_ASSIGNMENTS = 'semester-quest.chapter-subjects'
-function chapterSubjects(): Record<string, SubjectId> {
-  try { return JSON.parse(localStorage.getItem(SUBJECT_ASSIGNMENTS) ?? '{}') as Record<string, SubjectId> } catch { return {} }
+function writeStored(key: string, value: string | null) {
+  try {
+    if (value === null) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, value)
+  } catch { /* Selection still works for this session when storage is unavailable. */ }
 }
 
-async function fetchCatalogChapters(): Promise<CatalogChapter[]> {
+async function fetchCatalogCourses(): Promise<CatalogCourse[]> {
   const backendOrigin = import.meta.env.VITE_GEMINI_BACKEND_URL?.replace(/\/$/, '') ?? ''
   await ensureAuthenticated(backendOrigin)
   const response = await authenticatedFetch(`${backendOrigin}/api/catalog`)
   if (!response.ok) throw new Error(`Catalog request failed (HTTP ${response.status})`)
-  const body = await response.json() as { semesters?: Array<{ courses: Array<{ chapters: CatalogChapter[] }> }> }
-  return body.semesters?.flatMap((semester) => semester.courses.flatMap((course) => course.chapters)) ?? []
-}
-
-function mergeCatalog(previous: SubjectIsland[], chapters: CatalogChapter[]): SubjectIsland[] {
-  const assignments = chapterSubjects()
-  const byId = new Map(chapters.map((chapter) => [chapter.id, chapter]))
-  const existing = new Set(previous.flatMap((island) => island.chapters.map((chapter) => chapter.id)))
-  return previous.map((island) => {
-    const updated = island.chapters.map((chapter, index) => {
-      const saved = byId.get(chapter.id)
-      return saved ? catalogChapterToBuilding(saved, island.id, index) : chapter
-    })
-    const added = chapters.filter((chapter) => !existing.has(chapter.id) && (assignments[chapter.id] ?? 'econometrics') === island.id)
-      .map((chapter, index) => catalogChapterToBuilding(chapter, island.id, updated.length + index))
-    return { ...island, chapters: [...updated, ...added] }
-  })
-}
-
-function catalogChapterToBuilding(chapter: CatalogChapter, subjectId: SubjectId, index: number): ChapterBuilding {
-  const architectures = ['library', 'laboratory', 'research_center', 'spire_tower', 'modern_glass'] as const
-  const architecture = architectures.includes(chapter.building?.architecture as typeof architectures[number]) ? chapter.building!.architecture as typeof architectures[number] : architectures[index % architectures.length]
-  const states = ['solid', 'fading', 'dashed_ghost', 'under_construction'] as const
-  const state = states.includes(chapter.building?.state as typeof states[number]) ? chapter.building!.state as typeof states[number] : 'dashed_ghost'
-  const stage = Math.max(0, Math.min(5, Math.round(chapter.building?.stage ?? 0))) as 0 | 1 | 2 | 3 | 4 | 5
-  return {
-    id: chapter.id, subjectId, name: chapter.title, shortCode: `G${String(index + 1).padStart(2, '0')}`, topicSummary: chapter.summary,
-    state, stage, architecture, localPosition: chapter.building?.localPosition ?? [((index % 5) - 2) * 2.4, 0, Math.floor(index / 5) * 2.4], rotationY: 0,
-    recallScore: chapter.progress?.recallScore ?? null, explanationScore: chapter.progress?.teachBackScore ?? null, applicationScore: chapter.progress?.applicationScore ?? null,
-    lastAssessed: chapter.progress?.recallScore !== null && chapter.progress?.recallScore !== undefined ? 'Persisted evidence' : 'Not yet assessed',
-    nextReassessment: chapter.progress?.openRevision ? 'Revision due now' : 'After first learning session', attentionReason: chapter.progress?.openRevision?.reason ?? 'Persisted chapter', repeatedMistakes: [],
-    recommendedActivity: chapter.building?.recommendedActivity ?? 'Start with source-free recall.', revisionPriority: chapter.progress?.openRevision?.priority ?? chapter.building?.revisionPriority ?? 0,
-    needsRevision: Boolean(chapter.progress?.openRevision) || chapter.building?.needsRevision === true,
-    learningPrompt: { recallPrompt: `What do you already know about ${chapter.title}?`, recallHint: 'Begin without looking at the source.', teachBackPrompt: `Explain ${chapter.title} in your own words.`, applicationPrompt: `Apply the main idea from ${chapter.title} to a new example.`, expectedKeywords: [] },
-  }
+  const body = await response.json() as { semesters?: Array<{ courses: Array<{ id: string; name: string; chapters: CatalogCourse['chapters'] }> }> }
+  return body.semesters?.flatMap((semester) => semester.courses.map((course) => ({ id: course.id, name: course.name, chapters: course.chapters ?? [] }))) ?? []
 }
 
 export function SemesterQuestApp() {
   const [islands, setIslands] = useState(INITIAL_SUBJECT_ISLANDS)
   const [page, setPage] = useState<Page>('home')
-  const [subjectId, setSubjectId] = useState<SubjectId>('econometrics')
+  const [subjectId, setSubjectId] = useState<SubjectId>(() => readStored(ACTIVE_SUBJECT_KEY) || 'econometrics')
   const [chapterId, setChapterId] = useState<string | null>(null)
   const [chapterMode, setChapterMode] = useState<'practice' | 'prove_it'>('practice')
   const [focusTarget, setFocusTarget] = useState<CameraFocusTarget>({ kind: 'archipelago' })
@@ -98,8 +66,8 @@ export function SemesterQuestApp() {
   const [profileName, setProfileName] = useState('Vani Goyal')
   const [semester, setSemester] = useState('Fall 2026')
   const all = useMemo(() => islands.flatMap((island) => island.chapters.map((chapter) => ({ island, chapter }))), [islands])
-  const worldIslands = useMemo(() => (['econometrics', 'microeconomics', 'mathematics', 'macroeconomics'] as const).map((id) => islands.find((island) => island.id === id)!).filter((island): island is SubjectIsland => Boolean(island)), [islands])
-  const activeSubject = islands.find((island) => island.id === subjectId)!
+  const worldIslands = islands
+  const activeSubject = islands.find((island) => island.id === subjectId) ?? islands[0]
   const selected = all.find(({ chapter }) => chapter.id === chapterId)
   const due = [...all].filter(({ chapter }) => chapter.state === 'fading' && /due now/i.test(chapter.nextReassessment)).sort((a, b) => b.chapter.revisionPriority - a.chapter.revisionPriority)
   const recommendation = due[0] ?? all.find(({ chapter }) => chapter.state === 'under_construction') ?? all[0]
@@ -118,9 +86,24 @@ export function SemesterQuestApp() {
     let cancelled = false
     const hydrate = async () => {
       try {
-        const chapters = await fetchCatalogChapters()
+        const courses = await fetchCatalogCourses()
         if (cancelled) return
-        setIslands((previous) => mergeCatalog(previous, chapters))
+        const preview = mergeCatalogCourses(INITIAL_SUBJECT_ISLANDS, courses)
+        setIslands((previous) => mergeCatalogCourses(previous, courses))
+        // Restore the last opened subject and chapter after a refresh, but only
+        // when they exist in the saved catalog for this learner.
+        const storedChapter = readStored(ACTIVE_CHAPTER_KEY)
+        const restored = storedChapter ? preview.flatMap((island) => island.chapters).find((chapter) => chapter.id === storedChapter) : undefined
+        if (restored) {
+          setSubjectId(restored.subjectId)
+          setChapterId(restored.id)
+          setPage('subject')
+          setFocusTarget({ kind: 'building', subjectId: restored.subjectId, buildingId: restored.id })
+          setFocusNonce((value) => value + 1)
+          return
+        }
+        const storedSubject = readStored(ACTIVE_SUBJECT_KEY)
+        if (storedSubject && preview.some((island) => island.id === storedSubject)) setSubjectId(storedSubject)
       } catch {
         // The static prototype world remains available when the optional catalog is unavailable.
       }
@@ -129,9 +112,9 @@ export function SemesterQuestApp() {
     return () => { cancelled = true }
   }, [])
   const moveCamera = (target: CameraFocusTarget) => { setFocusTarget(target); setFocusNonce((value) => value + 1) }
-  const openSubject = (id: SubjectId) => { setChapterId(null); setSubjectId(id); setPage('subject'); moveCamera({ kind: 'island', subjectId: id }) }
-  const openObservatory = (id: SubjectId) => { setChapterId(null); setSubjectId(id); setPage('subject'); moveCamera({ kind: 'observatory', subjectId: id }) }
-  const openChapter = (chapter: ChapterBuilding, mode: 'practice' | 'prove_it' = 'practice') => { setChapterId(chapter.id); setChapterMode(mode); setSubjectId(chapter.subjectId); setRecentConversations((items) => items.includes(chapter.id) ? items : [chapter.id, ...items]); moveCamera({ kind: 'building', subjectId: chapter.subjectId, buildingId: chapter.id }) }
+  const openSubject = (id: SubjectId) => { setChapterId(null); setSubjectId(id); setPage('subject'); writeStored(ACTIVE_SUBJECT_KEY, id); writeStored(ACTIVE_CHAPTER_KEY, null); moveCamera({ kind: 'island', subjectId: id }) }
+  const openObservatory = (id: SubjectId) => { setChapterId(null); setSubjectId(id); setPage('subject'); writeStored(ACTIVE_SUBJECT_KEY, id); writeStored(ACTIVE_CHAPTER_KEY, null); moveCamera({ kind: 'observatory', subjectId: id }) }
+  const openChapter = (chapter: ChapterBuilding, mode: 'practice' | 'prove_it' = 'practice') => { setChapterId(chapter.id); setChapterMode(mode); setSubjectId(chapter.subjectId); writeStored(ACTIVE_SUBJECT_KEY, chapter.subjectId); writeStored(ACTIVE_CHAPTER_KEY, chapter.id); setRecentConversations((items) => items.includes(chapter.id) ? items : [chapter.id, ...items]); moveCamera({ kind: 'building', subjectId: chapter.subjectId, buildingId: chapter.id }) }
   const cycleSubject = (direction: number) => {
     const index = worldIslands.findIndex((island) => island.id === subjectId)
     const next = worldIslands[(index + direction + worldIslands.length) % worldIslands.length]
@@ -139,7 +122,7 @@ export function SemesterQuestApp() {
     moveCamera({ kind: 'island', subjectId: next.id })
   }
   const milestone = (id: string, stage: 'recall' | 'teach_back' | 'application' | 'prove_it') => setIslands((prev) => prev.map((island) => ({ ...island, chapters: island.chapters.map((chapter) => chapter.id === id ? advanceChapterMilestone(chapter, stage) : chapter) })))
-  const nav = (target: Page) => { setChapterId(null); setPage(target); if (target === 'home') moveCamera({ kind: 'archipelago' }) }
+  const nav = (target: Page) => { setChapterId(null); writeStored(ACTIVE_CHAPTER_KEY, null); setPage(target); if (target === 'home') moveCamera({ kind: 'archipelago' }) }
   const uploadStageText = (stage: UploadStage, detail?: string) => {
     if (detail) return detail
     if (stage === 'authenticating') return 'Checking your guest session…'
@@ -182,25 +165,21 @@ export function SemesterQuestApp() {
 
   const createBuildings = () => {
     if (!uploadPreview || uploadPreview.status !== 'ready') return
-    const generated = uploadPreview.chapters.map((chapter, index) => catalogChapterToBuilding(chapter, subjectId, index))
-    try {
-      const assignments = chapterSubjects()
-      generated.forEach((chapter) => { assignments[chapter.id] = subjectId })
-      localStorage.setItem(SUBJECT_ASSIGNMENTS, JSON.stringify(assignments))
-    } catch { /* The catalog still restores to the default subject when storage is unavailable. */ }
-    setIslands((previous) => previous.map((island) => {
-      if (island.id !== subjectId) return island
-      const existing = new Set(island.chapters.map((chapter) => chapter.id))
-      return { ...island, chapters: [...island.chapters, ...generated.filter((chapter) => !existing.has(chapter.id))] }
-    }))
+    // The Worker already persisted the document, its course and its chapters.
+    // Use the exact courseId from that response so the new subject opens, never
+    // the previously selected island (for example Econometrics).
+    const courseId = uploadPreview.courseId
+    const courseName = cleanCourseName(uploadedMaterial || 'Imported course')
+    const course: CatalogCourse = { id: courseId, name: courseName, chapters: uploadPreview.chapters }
+    setIslands((previous) => mergeCatalogCourses(previous, [course]))
     setSetupOpen(false)
     setUploadPreview(null)
     setUploadedMaterial('')
     uploadSelection.current = null
-    openSubject(subjectId)
+    openSubject(courseId)
   }
   const refreshSavedProgress = () => {
-    void fetchCatalogChapters().then((chapters) => setIslands((previous) => mergeCatalog(previous, chapters))).catch(() => {
+    void fetchCatalogCourses().then((courses) => setIslands((previous) => mergeCatalogCourses(previous, courses))).catch(() => {
       // The learning response remains saved; a later refresh restores the catalog.
     })
   }
@@ -287,6 +266,6 @@ export function SemesterQuestApp() {
     </section>}
     <footer className="sq-footer"><span>Semester Quest</span><span>Evidence before elevation.</span><button onClick={()=>nav('settings')}><Settings size={14}/> Preferences</button></footer>
     </div>
-    {selected && <ChapterLearningWorkspace key={`${selected.chapter.id}-${chapterMode}`} chapter={selected.chapter} island={selected.island} mode={chapterMode} onClose={()=>{setChapterId(null);moveCamera(page==='home'&&!isCompact?{kind:'archipelago'}:{kind:'island',subjectId:selected.island.id})}} onMilestoneCompleted={milestone} onProgressSaved={refreshSavedProgress}/>}
+    {selected && <ChapterLearningWorkspace key={`${selected.chapter.id}-${chapterMode}`} chapter={selected.chapter} island={selected.island} mode={chapterMode} onClose={()=>{setChapterId(null);writeStored(ACTIVE_CHAPTER_KEY,null);moveCamera(page==='home'&&!isCompact?{kind:'archipelago'}:{kind:'island',subjectId:selected.island.id})}} onMilestoneCompleted={milestone} onProgressSaved={refreshSavedProgress}/>}
   </main>
 }
