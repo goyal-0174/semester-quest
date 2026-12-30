@@ -24,6 +24,7 @@ import { analyzeMaterial, deleteDocument, documentError, DocumentProcessingError
 import { PdfExtractionError } from './pdf/extractor'
 import { getCatalog } from './catalog'
 import { CourseManagementError, courseError, deleteCourse, renameCourse } from './courseManagement'
+import { GEMINI_MODEL } from './gemini'
 
 export interface Env {
   DB: D1Database
@@ -162,6 +163,10 @@ export default {
       if (request.method === 'GET' && url.pathname === '/health') {
         const body: HealthResponse = { ok: true, service: 'semester-quest-api', phase: 'foundation', requestId: id }
         return withCors(json(body, { status: 200 }, id), request, env)
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/provider/status') {
+        return withCors(json({ provider: 'gemini', configured: Boolean(env.GEMINI_API_KEY), model: GEMINI_MODEL }, { status: 200 }, id), request, env)
       }
 
       if (request.method === 'POST' && url.pathname === '/api/auth/guest') {

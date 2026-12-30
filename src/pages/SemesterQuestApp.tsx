@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, Compass, Eye, FilePlus2, Menu, PanelLeftClose, PanelLeftOpen, Pencil, Send, Settings, Sparkles, Trash2, Users, X } from 'lucide-react'
 import { ChapterLearningWorkspace } from '@/components/hud/ChapterLearningWorkspace'
 import { INITIAL_SUBJECT_ISLANDS, advanceChapterMilestone, hasDemonstratedEvidence } from '@/data/archipelagoData'
@@ -6,6 +6,11 @@ import { authenticatedFetch, ensureAuthenticated } from '@/services/auth'
 import { uploadDocument, type UploadResult, type UploadStage } from '@/services/documentUpload'
 import { cleanCourseName, islandName, mergeCatalogCourses, type CatalogCourse } from '@/services/courseCatalog'
 import { deleteCourse, renameCourse } from '@/services/courseManagement'
+import { getGeminiProviderStatus, type GeminiProviderStatus } from '@/services/geminiProvider'
+import { learnerInitials, readLearnerName, sanitizeLearnerName, saveLearnerName } from '@/services/personalisation'
+import { useTimeGreeting } from '@/hooks/useTimeGreeting'
+import { WelcomeScreen } from '@/components/onboarding/WelcomeScreen'
+import { ProviderStatusPanel } from '@/components/hud/ProviderStatusPanel'
 import type { CameraFocusTarget, ChapterBuilding, SubjectId, SubjectIsland } from '@/types/archipelago'
 
 type Page = 'home' | 'subject' | 'insights' | 'squad' | 'settings'
@@ -66,12 +71,20 @@ export function SemesterQuestApp() {
   const [posts, setPosts] = useState<string[]>(['In an AD–AS shock, which assumption makes the short run differ from the long run?'])
   const [joined, setJoined] = useState(true)
   const [cueEnabled, setCueEnabled] = useState(true)
-  const [profileName, setProfileName] = useState('Vani Goyal')
+  const [learnerName, setLearnerName] = useState(() => readLearnerName())
+  const [hasEnteredName, setHasEnteredName] = useState(() => learnerName.length > 0)
+  const [justOnboarded, setJustOnboarded] = useState(false)
+  const [nameDraft, setNameDraft] = useState(learnerName)
+  const [nameError, setNameError] = useState('')
+  const [nameSaved, setNameSaved] = useState(false)
+  const [providerStatus, setProviderStatus] = useState<GeminiProviderStatus | null>(null)
   const [semester, setSemester] = useState('Fall 2026')
   const [courseAction, setCourseAction] = useState<{ kind: 'rename' | 'delete'; courseId: string } | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
   const [courseBusy, setCourseBusy] = useState(false)
   const [courseError, setCourseError] = useState('')
+  const greeting = useTimeGreeting(learnerName)
+  const initials = learnerInitials(learnerName)
   const all = useMemo(() => islands.flatMap((island) => island.chapters.map((chapter) => ({ island, chapter }))), [islands])
   const worldIslands = islands
   const activeSubject = islands.find((island) => island.id === subjectId) ?? islands[0]
@@ -83,6 +96,12 @@ export function SemesterQuestApp() {
   const mastery = Math.round(demonstrated.reduce((sum, { chapter }) => sum + ((chapter.recallScore ?? 0) + (chapter.explanationScore ?? 0) + (chapter.applicationScore ?? 0)) / ((chapter.recallScore !== null ? 1 : 0) + (chapter.explanationScore !== null ? 1 : 0) + (chapter.applicationScore !== null ? 1 : 0) || 1), 0) / (demonstrated.length || 1))
   const visibleIslands = page === 'subject' || (page === 'home' && isCompact) ? [activeSubject] : worldIslands
 
+  useEffect(() => {
+    let active = true
+    void getGeminiProviderStatus().then((status) => { if (active) setProviderStatus(status) })
+    return () => { active = false }
+  }, [])
+  useEffect(() => { setNameDraft(learnerName) }, [learnerName])
   useEffect(() => {
     const media = window.matchMedia('(max-width: 720px)')
     const sync = () => setIsCompact(media.matches)
@@ -244,22 +263,59 @@ setIslands((previous) => mergeCatalogCourses(previous, [course]))
     } finally { setCourseBusy(false) }
   }
 
-  return <main className={`sq-app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`} id="main-content">
+  const completeWelcome = (value: string) => {
+    const name = saveLearnerName(value)
+    if (!name) return
+    setLearnerName(name)
+    setHasEnteredName(true)
+    setJustOnboarded(true)
+    setPage('home')
+  }
+  const submitNameEdit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const cleaned = sanitizeLearnerName(nameDraft)
+    if (!cleaned) {
+      setNameError('Enter a name first.')
+      setNameSaved(false)
+      return
+    }
+    const saved = saveLearnerName(cleaned)
+    if (!saved) {
+      setNameError('The name could not be saved in this browser.')
+      setNameSaved(false)
+      return
+    }
+    setLearnerName(saved)
+    setNameDraft(saved)
+    setNameError('')
+    setNameSaved(true)
+  }
+
+  if (!hasEnteredName) return <WelcomeScreen onContinue={completeWelcome} />
+
+  return <main className={`sq-app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'} ${justOnboarded ? 'sq-app-enter' : ''}`} id="main-content">
     <aside className="sq-sidebar" aria-label="Semester Quest sidebar">
       <div className="sq-sidebar-top"><button className="brand" onClick={() => nav('home')}><span className="brand-mark"><svg viewBox="0 0 42 36" aria-hidden="true"><path d="M4 31V20A16 16 0 0 1 36 20V31"/><path d="M11 31V21A9 9 0 0 1 29 21V31"/><path d="M18 31V23A2 2 0 0 1 22 23V31"/></svg></span><span>Semester <b>Quest</b></span></button><button className="sidebar-toggle" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar"><PanelLeftClose size={18}/></button></div>
       <button className="new-island-button" onClick={() => setSetupOpen(true)}><FilePlus2 size={16}/> New Island / Subject <span>+</span></button>
       <div className="sidebar-section"><p className="sidebar-label">ISLANDS & SUBJECTS</p>{worldIslands.map((island) => <button className={`sidebar-item ${subjectId === island.id && page === 'subject' ? 'active' : ''}`} key={island.id} onClick={() => openSubject(island.id)}><span className="sidebar-island-dot" style={{ background: island.theme.accentPrimary }}/><span>{shortName(island.name)}</span><small>{island.chapters.length}</small></button>)}</div>
       <div className="sidebar-section"><p className="sidebar-label">RECENT CONVERSATIONS</p>{recentConversations.length === 0 ? <p className="sidebar-empty">No conversations yet. Open a building to start one.</p> : recentConversations.slice(0, 5).map((id) => <button className="sidebar-item conversation" key={id} onClick={() => { const item = all.find(({ chapter }) => chapter.id === id); if (item) openChapter(item.chapter) }}><span className="conversation-dot"/><span>{all.find(({ chapter }) => chapter.id === id)?.chapter.name ?? 'Tutor conversation'}</span></button>)}</div>
       <div className="sidebar-section"><p className="sidebar-label">RECENT ACTIVITY</p><p className="sidebar-activity"><b>{all.filter(({ chapter }) => chapter.lastAssessed.includes('Just now')).length}</b> learning updates this session</p><p className="sidebar-activity"><b>{all.filter(({ chapter }) => chapter.needsRevision).length}</b> buildings currently need revision</p></div>
-      <button className="sidebar-profile" onClick={() => nav('settings')}><span>VG</span><span><b>{profileName}</b><small>{semester}</small></span><Settings size={15}/></button>
+      <button className="sidebar-profile" onClick={() => nav('settings')}><span>{initials}</span><span><b>{learnerName || 'Learner'}</b><small>{semester}</small></span><Settings size={15}/></button>
     </aside>
     {!sidebarOpen && <button className="sidebar-open-button" onClick={() => setSidebarOpen(true)} aria-label="Open sidebar"><PanelLeftOpen size={18}/></button>}
     <div className="sq-main-column">
     <div className="sq-main-shell">
-    <header className="sq-header"><button className="brand header-brand" onClick={() => nav('home')}><span className="brand-mark"><svg viewBox="0 0 42 36" aria-hidden="true"><path d="M4 31V20A16 16 0 0 1 36 20V31"/><path d="M11 31V21A9 9 0 0 1 29 21V31"/><path d="M18 31V23A2 2 0 0 1 22 23V31"/></svg></span><span>Semester <b>Quest</b></span></button><nav className="main-nav" aria-label="Main navigation">{([['home','Home'],['insights','Insights'],['settings','Settings']] as [Page,string][]).map(([id,label]) => <button key={id} className={page === id ? 'active' : ''} onClick={() => nav(id)}>{label}</button>)}</nav><span className="gemini-badge" title="Real Gemini requests run on the server and are shown in the learning workspace."><Sparkles size={13}/> Powered by Gemini</span><button className="profile-chip" onClick={() => nav('settings')} aria-label="Profile and settings">VG</button><button className="mobile-menu" onClick={() => nav(page === 'home' ? 'insights' : 'home')} aria-label="Navigate">{page === 'home' ? <Menu/> : <ArrowLeft/>}</button></header>
+    <header className="sq-header"><button className="brand header-brand" onClick={() => nav('home')}><span className="brand-mark"><svg viewBox="0 0 42 36" aria-hidden="true"><path d="M4 31V20A16 16 0 0 1 36 20V31"/><path d="M11 31V21A9 9 0 0 1 29 21V31"/><path d="M18 31V23A2 2 0 0 1 22 23V31"/></svg></span><span>Semester <b>Quest</b></span></button><nav className="main-nav" aria-label="Main navigation">{([['home','Home'],['insights','Insights'],['settings','Settings']] as [Page,string][]).map(([id,label]) => <button key={id} className={page === id ? 'active' : ''} onClick={() => nav(id)}>{label}</button>)}</nav>{providerStatus?.configured ? <span className="gemini-badge" title="Real Gemini requests run on the server and are shown in the learning workspace."><Sparkles size={13}/> Powered by Gemini</span> : providerStatus ? <span className="gemini-badge gemini-badge-off" title={providerStatus.message ?? 'Gemini is not configured on the learning service.'}><Sparkles size={13}/> Gemini unavailable</span> : null}<button className="profile-chip" onClick={() => nav('settings')} aria-label={`Profile and settings${learnerName ? ` for ${learnerName}` : ''}`}>{initials}</button><button className="mobile-menu" onClick={() => nav(page === 'home' ? 'insights' : 'home')} aria-label="Navigate">{page === 'home' ? <Menu/> : <ArrowLeft/>}</button></header>
     <Suspense fallback={<div className="world-loading" role="status"><Compass size={18}/> Preparing your learning world…</div>}>
     <div className="page-wrap">
     {page === 'home' && <>
+      <section className="home-greeting" aria-label="Personalised greeting">
+        <div>
+          <p className="eyebrow">YOUR LEARNING SPACE · {semester}</p>
+          <h1>{greeting.headline}</h1>
+          <p className="lead">{greeting.subline}</p>
+        </div>
+      </section>
       <section className="world-frame" aria-label="Interactive semester archipelago">
         <ArchipelagoCanvas islands={visibleIslands} focusTarget={focusTarget} focusNonce={focusNonce} selectedBuildingId={chapterId} selectedObservatoryIslandId={focusTarget.kind === 'observatory' ? focusTarget.subjectId : null} spotlightOverrides={{}} stateFilter="all" motionPaused={motionPaused} onSelectIsland={openSubject} onSelectBuilding={(_, id) => { const chapter = all.find(({ chapter }) => chapter.id === id)?.chapter; if (chapter) openChapter(chapter) }} onSelectObservatory={openObservatory} onBackgroundClick={() => {}} />
         {isCompact && <div className="mobile-island-switch"><button onClick={() => cycleSubject(-1)} aria-label="Previous subject"><ArrowLeft size={16}/></button><b>{shortName(activeSubject.name)}</b><span>{worldIslands.findIndex((island) => island.id === activeSubject.id) + 1} / {worldIslands.length}</span><button onClick={() => cycleSubject(1)} aria-label="Next subject"><ArrowRight size={16}/></button></div>}
@@ -310,8 +366,8 @@ setIslands((previous) => mergeCatalogCourses(previous, [course]))
       <section className="chapter-directory"><div className="atlas-heading"><div><p className="eyebrow">CHAPTER DIRECTORY</p><h2>Choose a chapter to work on.</h2></div></div><div className="chapter-directory-list">{activeSubject.chapters.map((chapter)=><button key={chapter.id} onClick={()=>openChapter(chapter)}><i className={states[chapter.state].color}/><span><small>{chapter.shortCode}</small><b>{chapter.name}</b></span><em>{states[chapter.state].text}</em><ArrowRight size={15}/></button>)}</div></section>
     </>}
     {page === 'insights' && <><div className="page-title"><p className="eyebrow">LEARNING INTELLIGENCE</p><h1>Progress you can <em>prove.</em></h1><p className="lead">Learning outcomes and study habits are different signals. This view keeps them separate.</p></div><section className="insight-metrics"><article><span>Demonstrated mastery</span><b>{mastery}%</b><small>Mean score across available assessments</small></article><article><span>Chapters with evidence</span><b>{demonstrated.length}<small> / {all.length}</small></b><small>At least one assessed learning signal</small></article><article><span>Source-free checks due</span><b>{due.length}</b><small>Fading chapters selected for unassisted recall</small></article></section><div className="insights-layout"><section className="insight-panel"><div className="section-line"><div><p className="eyebrow">CROSS-COURSE LEARNING INTELLIGENCE</p><h2>Subject progress</h2></div><BarChart3 size={18}/></div>{worldIslands.map(island=>{const solid=island.chapters.filter(c=>c.state==='solid').length;return <button className="progress-row" key={island.id} onClick={()=>openSubject(island.id)}><span><b>{shortName(island.name)}</b><small>{solid} solid · {island.chapters.filter(c=>c.state==='fading').length} fading · {island.chapters.filter(c=>c.state==='under_construction').length} building · {island.chapters.filter(c=>c.state==='dashed_ghost').length} ghost</small></span><span className="progress-track"><i style={{width:`${solid/island.chapters.length*100}%`}}/></span><ArrowRight size={15}/></button>})}<div className="state-counts">{Object.entries(states).map(([key,s])=><div key={key}><i className={s.color}/><b>{count(key as keyof typeof states)}</b><span>{s.title}</span></div>)}</div></section><section className="insight-panel retention-panel"><p className="eyebrow">ACTUAL LEARNING</p><h2>Retention signals</h2><p>Results from delayed, unassisted checks stay distinct from practice-only activity.</p><div className="retention-empty"><CalendarDays size={18}/><b>No delayed checks recorded yet</b><span>The demonstration data does not include source-free retest history.</span></div><div className="pilot-callout"><b>Proposed pilot targets</b><p>Day-14 unassisted recall, accuracy on new problems, hint-assisted vs unassisted transfer, and one-month post-exam retest. These are evaluation measures, not achieved results.</p></div></section></div><section className="harvest-panel"><div><p className="eyebrow">EXAM HARVEST</p><h2>A semester overview before finals.</h2><p>Review weak chapters, repeated mistakes, and demonstrated mastery across courses.</p></div><button className="primary-action" onClick={()=>{const item=due[0]??all[0];openChapter(item.chapter)}}>Review top priority <ArrowRight size={15}/></button></section><div className="product-boundary"><b>Product boundary</b><span>Standalone Gemini Notebook is the proposed semester-long mastery and reporting home. Gemini app remains the quick-answer and general assistance environment. Neither integration is connected in this prototype.</span></div></>}
-    {page === 'squad' && <><div className="page-title"><p className="eyebrow">SQUAD CHECK · PEER LEARNING</p><h1>Think it through <em>together.</em></h1><p className="lead">A local prototype space for chapter-specific discussion and peer explanation. No messages leave this browser.</p></div><section className="squad-layout"><aside className="squad-sidebar"><span className="squad-icon"><Users/></span><p className="eyebrow">YOUR STUDY GROUP</p><h2>Semester study circle</h2><p>Small group · Econometrics & macroeconomics</p><div className="squad-demo-status"><Users size={14}/> Local-only demonstration group</div><button className="secondary-action" onClick={()=>setJoined(v=>!v)}>{joined?'Leave local group':'Join local group'}</button><div className="task-box"><b>Current edge case</b><p>When could a fiscal expansion fail to raise output as much as a simple multiplier model predicts?</p><span>Share an explanation with one assumption.</span></div></aside><section className="discussion-panel"><div className="discussion-head"><div><p className="eyebrow">CHAPTER DISCUSSION</p><h2>Fiscal Multipliers</h2></div><span className="local-tag">LOCAL DEMO</span></div><div className="posts">{posts.map((post,i)=><article className="post" key={`${post}-${i}`}><span className="post-avatar">{i===0?'SQ':'VG'}</span><div><b>{i===0?'Sample challenge':'Your explanation'} <small>· local demo</small></b><p>{post}</p>{i===0&&<button className="text-action" onClick={()=>openChapter(all.find(x=>x.chapter.name==='Fiscal Multipliers')?.chapter??all[0].chapter)}>Open chapter <ArrowRight size={14}/></button>}</div></article>)}</div><form className="composer" onSubmit={e=>{e.preventDefault();if(squadText.trim()){setPosts(p=>[...p,squadText.trim()]);setSquadText('')}}}><label htmlFor="squad-response">Your reasoning</label><textarea id="squad-response" value={squadText} onChange={e=>setSquadText(e.target.value)} placeholder="State your reasoning and name an assumption…"/><button className="primary-action" disabled={!squadText.trim()}>Share explanation <Send size={14}/></button><small>Prototype discussion is stored in memory for this session only. Shared assessments and moderation are not connected.</small></form></section></section></>}
-    {page === 'settings' && <><div className="page-title"><p className="eyebrow">YOUR LEARNING SPACE</p><h1>Settings & <em>preferences.</em></h1><p className="lead">Set up the semester workspace and choose how it supports your study routine.</p></div><div className="settings-layout"><section className="settings-panel"><p className="eyebrow">PROFILE & SEMESTER</p><h2>Learning profile</h2><label className="field-label">Display name<input value={profileName} onChange={e=>setProfileName(e.target.value)}/></label><label className="field-label">Semester label<input value={semester} onChange={e=>setSemester(e.target.value)}/></label><label className="field-label">Subjects & chapters<span className="field-note">{worldIslands.map(i=>shortName(i.name)).join(' · ')} · {all.length} chapter records</span></label></section><section className="settings-panel"><p className="eyebrow">STUDY PREFERENCES</p><h2>Reminders & access</h2><div className="setting-row"><span><b>Weekly Cue</b><small>Show a short source-free recall prompt each week.</small></span><button className={`toggle ${cueEnabled?'on':''}`} onClick={()=>setCueEnabled(v=>!v)} aria-pressed={cueEnabled}><i/></button></div><div className="setting-row"><span><b>Browser notifications</b><small>Notification delivery is not configured in this prototype.</small></span><span className="system-label">Not connected</span></div><div className="setting-row"><span><b>Reduce world motion</b><small>Pause floating islands and telescope movement.</small></span><button className={`toggle ${motionPaused?'on':''}`} onClick={()=>setMotionPaused(v=>!v)} aria-pressed={motionPaused}><i/></button></div></section><section className="settings-panel provider-panel"><p className="eyebrow">PROVIDER ARCHITECTURE</p><h2>Learning companion</h2><p>MockLearningProvider gives local practice prompts and progressive hints. Assessment and knowledge-state updates remain separate from provider feedback.</p><div className="provider-status"><span className="status-dot"/> Mock provider active <span>Gemini adapter not connected</span></div><div className="provider-capabilities">Concept explanations · Progressive hints · Follow-up questions · Teach-back evaluation · Application prompts · Reasoning feedback · Learning summaries</div></section></div></>}
+    {page === 'squad' && <><div className="page-title"><p className="eyebrow">SQUAD CHECK · PEER LEARNING</p><h1>Think it through <em>together.</em></h1><p className="lead">A local prototype space for chapter-specific discussion and peer explanation. No messages leave this browser.</p></div><section className="squad-layout"><aside className="squad-sidebar"><span className="squad-icon"><Users/></span><p className="eyebrow">YOUR STUDY GROUP</p><h2>Semester study circle</h2><p>Small group · Econometrics & macroeconomics</p><div className="squad-demo-status"><Users size={14}/> Local-only demonstration group</div><button className="secondary-action" onClick={()=>setJoined(v=>!v)}>{joined?'Leave local group':'Join local group'}</button><div className="task-box"><b>Current edge case</b><p>When could a fiscal expansion fail to raise output as much as a simple multiplier model predicts?</p><span>Share an explanation with one assumption.</span></div></aside><section className="discussion-panel"><div className="discussion-head"><div><p className="eyebrow">CHAPTER DISCUSSION</p><h2>Fiscal Multipliers</h2></div><span className="local-tag">LOCAL DEMO</span></div><div className="posts">{posts.map((post,i)=><article className="post" key={`${post}-${i}`}><span className="post-avatar">{i===0?'SQ':initials}</span><div><b>{i===0?'Sample challenge':'Your explanation'} <small>· local demo</small></b><p>{post}</p>{i===0&&<button className="text-action" onClick={()=>openChapter(all.find(x=>x.chapter.name==='Fiscal Multipliers')?.chapter??all[0].chapter)}>Open chapter <ArrowRight size={14}/></button>}</div></article>)}</div><form className="composer" onSubmit={e=>{e.preventDefault();if(squadText.trim()){setPosts(p=>[...p,squadText.trim()]);setSquadText('')}}}><label htmlFor="squad-response">Your reasoning</label><textarea id="squad-response" value={squadText} onChange={e=>setSquadText(e.target.value)} placeholder="State your reasoning and name an assumption…"/><button className="primary-action" disabled={!squadText.trim()}>Share explanation <Send size={14}/></button><small>Prototype discussion is stored in memory for this session only. Shared assessments and moderation are not connected.</small></form></section></section></>}
+    {page === 'settings' && <><div className="page-title"><p className="eyebrow">YOUR LEARNING SPACE</p><h1>Settings & <em>preferences.</em></h1><p className="lead">Set up the semester workspace and choose how it supports your study routine.</p></div><div className="settings-layout"><section className="settings-panel"><p className="eyebrow">PROFILE & SEMESTER</p><h2>Learning profile</h2><form className="name-settings-form" onSubmit={submitNameEdit} noValidate><label className="field-label" htmlFor="sq-display-name">Display name</label><div className="name-settings-row"><input id="sq-display-name" value={nameDraft} maxLength={80} autoComplete="given-name" onChange={e=>{setNameDraft(e.target.value);setNameSaved(false);setNameError('')}}/><button type="submit" disabled={!sanitizeLearnerName(nameDraft)}>Save name</button></div>{nameError&&<p role="alert" className="name-settings-message error">{nameError}</p>}{nameSaved&&<p role="status" className="name-settings-message">Name saved in this browser.</p>}</form><label className="field-label">Semester label<input value={semester} onChange={e=>setSemester(e.target.value)}/></label><label className="field-label">Subjects & chapters<span className="field-note">{worldIslands.map(i=>shortName(i.name)).join(' · ')} · {all.length} chapter records</span></label></section><section className="settings-panel"><p className="eyebrow">STUDY PREFERENCES</p><h2>Reminders & access</h2><div className="setting-row"><span><b>Weekly Cue</b><small>Show a short source-free recall prompt each week.</small></span><button className={`toggle ${cueEnabled?'on':''}`} onClick={()=>setCueEnabled(v=>!v)} aria-pressed={cueEnabled}><i/></button></div><div className="setting-row"><span><b>Browser notifications</b><small>Notification delivery is not configured in this prototype.</small></span><span className="system-label">Not connected</span></div><div className="setting-row"><span><b>Reduce world motion</b><small>Pause floating islands and telescope movement.</small></span><button className={`toggle ${motionPaused?'on':''}`} onClick={()=>setMotionPaused(v=>!v)} aria-pressed={motionPaused}><i/></button></div></section><section className="settings-panel provider-panel"><p className="eyebrow">PROVIDER ARCHITECTURE</p><h2>Learning companion</h2><p>The live learning workspace uses the server-side Gemini provider. Completion, foundational understanding and mastery are saved separately from provider feedback.</p><ProviderStatusPanel status={providerStatus} /><div className="provider-capabilities">Concept explanations · Progressive hints · Follow-up questions · Teach-back evaluation · Application prompts · Reasoning feedback · Learning summaries</div></section></div></>}
     </div>
     </Suspense>
     </div>

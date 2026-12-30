@@ -70,11 +70,11 @@ const responseSchema = {
       properties: {
         stage: { type: 'string', enum: ['recall', 'teach_back', 'application', 'delayed_retention'] },
         status: { type: 'string', enum: ['pending', 'successful', 'failed'] },
-        score: { type: ['integer', 'null'] },
+        score: { type: ['integer', 'null'], minimum: 0, maximum: 100 },
         feedback: { type: 'string' },
         misconceptions: { type: 'array', items: { type: 'string' } },
         evidence: { type: 'array', items: { type: 'string' } },
-        confidence: { type: ['number', 'null'] },
+        confidence: { type: ['number', 'null'], minimum: 0, maximum: 1 },
         nextAction: { type: 'string', enum: ['continue', 'revise', 'basic_checkpoint'] },
         revisionConcepts: { type: 'array', items: { type: 'string' } },
       },
@@ -138,12 +138,15 @@ function buildPrompt(input: GeminiRequest): string {
       : input.operation === 'support_explanation'
         ? 'The learner is stuck on this concept after earlier attempts. Explain it a DIFFERENT way from the previous explanations: use a simple concrete numerical example, an everyday analogy, or small numbered steps. Then ask ONE short basic checkpoint question that tests the smallest foundational idea. Do not give the full answer to the original task. Set evaluation.status to "pending", score to null, and nextAction to "basic_checkpoint". Put the short name of the teaching approach in strategy.'
         : input.operation === 'checkpoint'
-          ? 'Evaluate ONLY the learner\'s answer to the basic checkpoint question. Set evaluation.status to "successful" when the answer shows minimum foundational understanding, otherwise "failed". Give an encouraging, specific next step. Never claim mastery. Set nextAction to "continue" when successful, otherwise "revise".'
+          ? 'Evaluate ONLY the learner\'s answer to the basic checkpoint question. Score it from 0 to 100. Set evaluation.status to "successful" only when the answer shows minimum foundational understanding and the score is 60 or higher; otherwise set "failed". Give an encouraging, specific next step. Never claim mastery. Set nextAction to "continue" when successful, otherwise "revise".'
           : 'Respond as an adaptive tutor. Address the learner\'s attempt, identify the next useful step, and preserve productive difficulty.'
   return [
     'You are Semester Quest, an evidence-first learning tutor.',
     task,
     'Adapt to the requested stage. Require retrieval before explanation, use teach-back for conceptual understanding, and use transfer/application for novel cases.',
+    'Scoring: evaluation.score must be an integer from 0 to 100. A score of 60 or higher means the learner met the stage goal; below 60 means they did not. Never use a 0-to-1 scale.',
+    'For tutor_response, always evaluate the learner message present in the request. Set evaluation.status to "successful" or "failed" and give a score; never return "pending" for tutor_response.',
+    'For generate_prompt, progressive_hint and support_explanation, set evaluation.status to "pending" and score to null.',
     'Evaluate only the learner evidence actually present. Never claim mastery from an unanswered prompt.',
     'Use the learner profile signals in context (previousAttempts, learningHistory, adaptiveState) to choose the next step. If previousAttempts show repeated difficulty or a misconception repeats, set evaluation.nextAction to "basic_checkpoint". Use "revise" for partial understanding and "continue" for solid understanding. List concepts that need future revision in evaluation.revisionConcepts.',
     'Return JSON matching the supplied schema. Keep text concise but useful.',

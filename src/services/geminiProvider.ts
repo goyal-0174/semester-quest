@@ -156,4 +156,34 @@ export function isGeminiProviderConfigured(): boolean {
   return Boolean(import.meta.env.VITE_GEMINI_BACKEND_URL)
 }
 
+export type GeminiProviderStatus = {
+  provider: 'gemini'
+  configured: boolean
+  model: string
+  reachable: boolean
+  message?: string
+}
+
+/**
+ * Asks the Worker whether its server-side Gemini key is configured.
+ * A provider is never shown as ready from a frontend flag alone.
+ */
+export async function getGeminiProviderStatus(): Promise<GeminiProviderStatus> {
+  try {
+    const response = await fetch(backendUrl('/api/provider/status'))
+    if (!response.ok) {
+      return { provider: 'gemini', configured: false, model: '', reachable: false, message: `The provider status check failed (HTTP ${response.status}).` }
+    }
+    const data = await response.json() as { provider?: unknown; configured?: unknown; model?: unknown }
+    return {
+      provider: 'gemini',
+      configured: data.configured === true,
+      model: typeof data.model === 'string' ? data.model : '',
+      reachable: true,
+    }
+  } catch {
+    return { provider: 'gemini', configured: false, model: '', reachable: false, message: 'The learning service could not be reached.' }
+  }
+}
+
 export type { LearningContext }
