@@ -6,7 +6,19 @@ export type CatalogChapter = {
   summary: string
   order: number
   building?: { architecture: string | null; localPosition: [number, number, number]; state: string | null; stage: number; revisionPriority: number; needsRevision: boolean; recommendedActivity: string }
-  progress?: { recallScore: number | null; teachBackScore: number | null; applicationScore: number | null; openRevision: { reason: string; priority: number } | null }
+  progress?: {
+    recallScore: number | null
+    teachBackScore: number | null
+    applicationScore: number | null
+    openRevision: { reason: string; priority: number } | null
+    completionStatus?: 'not_started' | 'in_progress' | 'completed'
+    foundational?: boolean
+    masteryStatus?: 'not_mastered' | 'needs_revision' | 'mastered'
+    supportAttempts?: number
+    checkpointPassed?: boolean
+    nextAction?: 'continue' | 'revise' | 'basic_checkpoint'
+    misconception?: string
+  }
 }
 
 export type CatalogCourse = {
@@ -38,6 +50,13 @@ export function catalogChapterToBuilding(chapter: CatalogChapter, subjectId: Sub
     recallScore: chapter.progress?.recallScore ?? null, explanationScore: chapter.progress?.teachBackScore ?? null, applicationScore: chapter.progress?.applicationScore ?? null,
     lastAssessed: chapter.progress?.recallScore !== null && chapter.progress?.recallScore !== undefined ? 'Persisted evidence' : 'Not yet assessed', nextReassessment: chapter.progress?.openRevision ? 'Revision due now' : 'After first learning session', attentionReason: chapter.progress?.openRevision?.reason ?? 'Persisted chapter', repeatedMistakes: [], recommendedActivity: chapter.building?.recommendedActivity ?? 'Start with source-free recall.', revisionPriority: chapter.progress?.openRevision?.priority ?? chapter.building?.revisionPriority ?? 0,
     needsRevision: Boolean(chapter.progress?.openRevision) || chapter.building?.needsRevision === true,
+    completionStatus: chapter.progress?.completionStatus ?? 'not_started',
+    foundational: chapter.progress?.foundational ?? false,
+    masteryStatus: chapter.progress?.masteryStatus ?? 'not_mastered',
+    supportAttempts: chapter.progress?.supportAttempts ?? 0,
+    checkpointPassed: chapter.progress?.checkpointPassed ?? false,
+    nextAction: chapter.progress?.nextAction ?? 'continue',
+    misconception: chapter.progress?.misconception ?? '',
     learningPrompt: { recallPrompt: `What do you already know about ${chapter.title}?`, recallHint: 'Begin without looking at the source.', teachBackPrompt: `Explain ${chapter.title} in your own words.`, applicationPrompt: `Apply the main idea from ${chapter.title} to a new example.`, expectedKeywords: [] },
   }
 }

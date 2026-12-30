@@ -3,6 +3,8 @@ import type { ChapterBuilding, SubjectIsland } from '@/types/archipelago'
 export type LearningStage = 'recall' | 'teach_back' | 'application'
 export type LearningRole = 'student' | 'assistant'
 
+export type LearningNextAction = 'continue' | 'revise' | 'basic_checkpoint'
+
 export interface LearningEvaluation {
   stage: LearningStage | 'delayed_retention'
   status: 'pending' | 'successful' | 'failed'
@@ -11,12 +13,15 @@ export interface LearningEvaluation {
   misconceptions: string[]
   evidence: string[]
   confidence: number | null
+  nextAction?: LearningNextAction
+  revisionConcepts?: string[]
 }
 
 export interface LearningResult {
   sessionId: string
   turnId: string
   text: string
+  strategy?: string
   evaluation: LearningEvaluation
   modelVersion: string
 }
@@ -26,6 +31,7 @@ export interface LearningMessage {
   role: LearningRole
   text: string
   stage: LearningStage
+  kind?: 'tutor' | 'support' | 'checkpoint'
   evaluation?: LearningEvaluation
 }
 

@@ -32,6 +32,13 @@ type CatalogRow = {
   open_revision_reason: string | null
   open_revision_priority: number | null
   last_evidence_at: string | null
+  completion_status: string | null
+  foundational_understanding: number | null
+  mastery_status: string | null
+  support_attempts: number | null
+  checkpoint_passed: number | null
+  last_next_action: string | null
+  last_misconception: string | null
 }
 
 export type CatalogChapter = {
@@ -57,6 +64,13 @@ export type CatalogChapter = {
     applicationScore: number | null
     lastEvidenceAt: string | null
     openRevision: { reason: string; priority: number } | null
+    completionStatus: 'not_started' | 'in_progress' | 'completed'
+    foundational: boolean
+    masteryStatus: 'not_mastered' | 'needs_revision' | 'mastered'
+    supportAttempts: number
+    checkpointPassed: boolean
+    nextAction: 'continue' | 'revise' | 'basic_checkpoint'
+    misconception: string
   }
 }
 
@@ -118,6 +132,13 @@ function chapter(row: CatalogRow): CatalogChapter | null {
       applicationScore: row.application_score,
       lastEvidenceAt: row.last_evidence_at,
       openRevision: row.open_revision_reason ? { reason: row.open_revision_reason, priority: row.open_revision_priority ?? 0 } : null,
+      completionStatus: (row.completion_status === 'completed' || row.completion_status === 'in_progress' ? row.completion_status : 'not_started') as 'not_started' | 'in_progress' | 'completed',
+      foundational: row.foundational_understanding === 1 || row.checkpoint_passed === 1,
+      masteryStatus: (row.mastery_status === 'mastered' || row.mastery_status === 'needs_revision' ? row.mastery_status : 'not_mastered') as 'not_mastered' | 'needs_revision' | 'mastered',
+      supportAttempts: row.support_attempts ?? 0,
+      checkpointPassed: row.checkpoint_passed === 1,
+      nextAction: (row.last_next_action === 'revise' || row.last_next_action === 'basic_checkpoint' ? row.last_next_action : 'continue') as 'continue' | 'revise' | 'basic_checkpoint',
+      misconception: row.last_misconception ?? '',
     },
   }
 }
@@ -139,12 +160,15 @@ export async function getCatalog(env: { DB: D1Database }, principal: SessionPrin
       (SELECT MAX(learning_evidence.score) FROM learning_evidence WHERE learning_evidence.chapter_id = chapters.id AND learning_evidence.user_id = semesters.user_id AND learning_evidence.evidence_type = 'application') AS application_score,
       (SELECT revision_flags.reason FROM revision_flags WHERE revision_flags.chapter_id = chapters.id AND revision_flags.user_id = semesters.user_id AND revision_flags.status = 'open' ORDER BY revision_flags.priority DESC LIMIT 1) AS open_revision_reason,
       (SELECT revision_flags.priority FROM revision_flags WHERE revision_flags.chapter_id = chapters.id AND revision_flags.user_id = semesters.user_id AND revision_flags.status = 'open' ORDER BY revision_flags.priority DESC LIMIT 1) AS open_revision_priority,
-      (SELECT MAX(learning_evidence.created_at) FROM learning_evidence WHERE learning_evidence.chapter_id = chapters.id AND learning_evidence.user_id = semesters.user_id) AS last_evidence_at
+      (SELECT MAX(learning_evidence.created_at) FROM learning_evidence WHERE learning_evidence.chapter_id = chapters.id AND learning_evidence.user_id = semesters.user_id) AS last_evidence_at,
+      chapter_learning_state.completion_status, chapter_learning_state.foundational_understanding, chapter_learning_state.mastery_status,
+      chapter_learning_state.support_attempts, chapter_learning_state.checkpoint_passed, chapter_learning_state.last_next_action, chapter_learning_state.last_misconception
     FROM semesters
     JOIN courses ON courses.semester_id = semesters.id
     LEFT JOIN documents ON documents.course_id = courses.id
     LEFT JOIN chapters ON chapters.course_id = courses.id AND chapters.document_id = documents.id
     LEFT JOIN buildings ON buildings.chapter_id = chapters.id
+    LEFT JOIN chapter_learning_state ON chapter_learning_state.chapter_id = chapters.id AND chapter_learning_state.user_id = semesters.user_id
     WHERE semesters.user_id = ?1
     ORDER BY semesters.label, courses.name, documents.created_at, chapters.order_index`).bind(principal.userId).all<CatalogRow>()
 

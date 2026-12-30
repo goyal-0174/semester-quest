@@ -1,4 +1,4 @@
-import type { LearningContext, LearningProvider, LearningStage } from './learningProvider'
+import type { LearningContext, LearningProvider, LearningStage, LearningNextAction } from './learningProvider'
 import { authenticatedFetch, ensureAuthenticated } from './auth'
 
 export type LearningEvaluation = {
@@ -9,14 +9,33 @@ export type LearningEvaluation = {
   misconceptions: string[]
   evidence: string[]
   confidence: number | null
+  nextAction?: LearningNextAction
+  revisionConcepts?: string[]
 }
 
 export type LearningResponse = {
   sessionId: string
   turnId: string
   text: string
+  strategy?: string
   evaluation: LearningEvaluation
   modelVersion: string
+}
+
+export type AdaptiveState = {
+  completionStatus: 'not_started' | 'in_progress' | 'completed'
+  foundational: boolean
+  masteryStatus: 'not_mastered' | 'needs_revision' | 'mastered'
+  supportAttempts: number
+  checkpointAttempts: number
+  checkpointPassed: boolean
+  lastNextAction: LearningNextAction
+  misconceptions: string[]
+}
+
+export const EMPTY_ADAPTIVE_STATE: AdaptiveState = {
+  completionStatus: 'not_started', foundational: false, masteryStatus: 'not_mastered',
+  supportAttempts: 0, checkpointAttempts: 0, checkpointPassed: false, lastNextAction: 'continue', misconceptions: [],
 }
 
 type SavedLearningTurn = {
@@ -33,6 +52,7 @@ export type SavedLearningSession = {
   state: string
   currentActivity: string
   turns: SavedLearningTurn[]
+  adaptive?: AdaptiveState
 }
 
 function backendUrl(endpoint: string): string {
@@ -62,7 +82,12 @@ function errorMessage(status: number, body: unknown): string {
   return `Learning request failed (${status})`
 }
 
-export function createGeminiProvider(endpoint = '/api/learning', options: { mode?: 'practice' | 'prove_it'; sessionId?: string | null } = {}): LearningProvider {
+export type AdaptiveLearningProvider = LearningProvider & {
+  getSupportExplanation(context: LearningContext, idempotencyKey?: string): Promise<LearningResponse>
+  submitCheckpoint(context: LearningContext, answer: string, idempotencyKey?: string): Promise<LearningResponse>
+}
+
+export function createGeminiProvider(endpoint = '/api/learning', options: { mode?: 'practice' | 'prove_it'; sessionId?: string | null } = {}): AdaptiveLearningProvider {
   const request = async (operation: string, payload: Record<string, unknown>): Promise<LearningResponse> => {
     await ensureAuthenticated(import.meta.env.VITE_GEMINI_BACKEND_URL ?? '')
     const idempotencyKey = typeof payload.idempotencyKey === 'string' ? payload.idempotencyKey : crypto.randomUUID()
@@ -85,6 +110,20 @@ export function createGeminiProvider(endpoint = '/api/learning', options: { mode
     respondToStudent: (message, context, idempotencyKey) => request('tutor_response', { message, chapterId: context.chapter.id, stage: context.stage, context, idempotencyKey }),
     getPrompt: (context) => request('generate_prompt', { chapterId: context.chapter.id, stage: context.stage, context }),
     getProgressiveHint: (context, attempt, idempotencyKey) => request('progressive_hint', { attempt, chapterId: context.chapter.id, stage: context.stage, context, idempotencyKey }),
+    getSupportExplanation: (context, idempotencyKey) => request('support_explanation', {
+      message: 'I am still stuck on this concept. Please explain it in a different way and give me one small basic checkpoint question.',
+      chapterId: context.chapter.id,
+      stage: context.stage,
+      context,
+      idempotencyKey,
+    }),
+    submitCheckpoint: (context, answer, idempotencyKey) => request('checkpoint', {
+      attempt: answer,
+      chapterId: context.chapter.id,
+      stage: context.stage,
+      context,
+      idempotencyKey,
+    }),
   }
 }
 
