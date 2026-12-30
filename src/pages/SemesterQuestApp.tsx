@@ -171,14 +171,20 @@ export function SemesterQuestApp() {
   }
 
   const createBuildings = () => {
-    if (!uploadPreview || uploadPreview.status !== 'ready') return
-    // The Worker already persisted the document, its course and its chapters.
-    // Use the exact courseId from that response so the new subject opens, never
-    // the previously selected island (for example Econometrics).
-    const courseId = uploadPreview.courseId
-    const courseName = cleanCourseName(uploadedMaterial || 'Imported course')
-    const course: CatalogCourse = { id: courseId, name: courseName, chapters: uploadPreview.chapters }
-    setIslands((previous) => mergeCatalogCourses(previous, [course]))
+if (!uploadPreview || uploadPreview.status !== 'ready' || !uploadPreview.chapters.length) {
+  setUploadError('No generated chapters are available to create buildings.')
+  return
+}
+
+const courseId = uploadPreview.courseId
+const courseName = cleanCourseName(uploadedMaterial || 'Imported course')
+const course: CatalogCourse = {
+  id: courseId,
+  name: courseName,
+  chapters: uploadPreview.chapters,
+}
+
+setIslands((previous) => mergeCatalogCourses(previous, [course]))
     setSetupOpen(false)
     setUploadPreview(null)
     setUploadedMaterial('')
