@@ -10,6 +10,12 @@ ENVIRONMENT = "local"
 name = "semester-quest-api-production"
 vars = { ENVIRONMENT = "production" }
 
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "semester-quest-db"
+database_id = "5e4f1b31-6a58-4711-ab99-7bfcab2468df"
+migrations_dir = "migrations"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "semester-quest-db"
