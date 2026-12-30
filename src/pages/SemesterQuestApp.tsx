@@ -169,8 +169,10 @@ export function SemesterQuestApp() {
   }
 
   const createBuildings = () => {
-    if (!uploadPreview || uploadPreview.status !== 'ready') return
-    const generated = uploadPreview.chapters.map((chapter, index) => catalogChapterToBuilding(chapter, subjectId, index))
+if (!uploadPreview || !uploadPreview.chapters.length) {
+  setUploadError('No generated chapters are available to create buildings.')
+  return
+}    const generated = uploadPreview.chapters.map((chapter, index) => catalogChapterToBuilding(chapter, subjectId, index))
     try {
       const assignments = chapterSubjects()
       generated.forEach((chapter) => { assignments[chapter.id] = subjectId })
