@@ -1,12 +1,16 @@
 import type { SessionPrincipal } from './security'
-import { callGemini, GeminiError, type GeminiEvaluation, type GeminiRequest } from './gemini'
+import { callGemini, GeminiError, type GeminiEvaluation, type GeminiLearningResult, type GeminiRequest } from './gemini'
 
 export type LearningEnv = {
   DB: D1Database
   GEMINI_API_KEY?: string
 }
 
-type LearningBody = Partial<GeminiRequest> & { chapterId?: unknown }
+type LearningBody = Partial<GeminiRequest> & {
+  chapterId?: unknown
+  sessionId?: unknown
+  mode?: unknown
+}
 
 type ChapterGroundingRow = {
   id: string
@@ -18,8 +22,12 @@ type ChapterGroundingRow = {
   chunk_text: string | null
 }
 
+type SessionRow = { id: string; mode: 'practice' | 'prove_it'; state: string; current_activity: string }
+type SavedTurnRow = { id: string; activity: string; student_text: string | null; assistant_text: string | null; created_at: string; stage: GeminiEvaluation['stage'] | null; status: GeminiEvaluation['status'] | null; score: number | null; feedback: string | null; misconceptions_json: string; evidence_json: string; confidence: number | null }
+
 const operations = new Set<GeminiRequest['operation']>(['tutor_response', 'generate_prompt', 'progressive_hint'])
 const stages = new Set<GeminiEvaluation['stage']>(['recall', 'teach_back', 'application', 'delayed_retention'])
+const modes = new Set(['practice', 'prove_it'])
 
 function text(value: unknown, field: string, max: number, required = false): string | undefined {
   if (value === undefined || value === null) {
@@ -39,7 +47,7 @@ function boundedStringArray(value: unknown, field: string): string[] {
   return value.map((item) => text(item, field, 2_000, true)!).filter(Boolean)
 }
 
-function validateBody(body: LearningBody): GeminiRequest & { chapterId?: string } {
+function validateBody(body: LearningBody): GeminiRequest & { chapterId: string; sessionId?: string; mode: 'practice' | 'prove_it' } {
   if (!body || typeof body !== 'object') throw new Error('Request body must be an object')
   if (!operations.has(body.operation as GeminiRequest['operation'])) throw new Error('operation is invalid')
   const operation = body.operation as GeminiRequest['operation']
@@ -47,7 +55,10 @@ function validateBody(body: LearningBody): GeminiRequest & { chapterId?: string 
   if (!stages.has(stage)) throw new Error('stage is invalid')
   const context = body.context
   if (!context || typeof context !== 'object' || Array.isArray(context)) throw new Error('context is required')
-  const chapterId = body.chapterId === undefined ? undefined : text(body.chapterId, 'chapterId', 160, true)
+  const chapterId = text(body.chapterId, 'chapterId', 160, true)!
+  const sessionId = body.sessionId === undefined ? undefined : text(body.sessionId, 'sessionId', 160, true)
+  const mode = text(body.mode ?? 'practice', 'mode', 20, true) as 'practice' | 'prove_it'
+  if (!modes.has(mode)) throw new Error('mode is invalid')
   const message = text(body.message, 'message', 8_000)
   const attempt = text(body.attempt, 'attempt', 8_000)
   if (operation === 'tutor_response' && !message) throw new Error('message is required for tutor_response')
@@ -59,6 +70,8 @@ function validateBody(body: LearningBody): GeminiRequest & { chapterId?: string 
     message,
     attempt,
     chapterId,
+    sessionId,
+    mode,
     context: {
       subject: rawContext.subject,
       chapter: rawContext.chapter,
@@ -95,19 +108,79 @@ async function chapterGrounding(env: LearningEnv, principal: SessionPrincipal, c
   }
 }
 
-export async function handleLearning(body: unknown, env: LearningEnv, principal: SessionPrincipal, fetchImpl: typeof fetch = fetch): Promise<{ text: string; evaluation: GeminiEvaluation; modelVersion: string }> {
-  const request = validateBody(body as LearningBody)
-  const groundedChapter = request.chapterId ? await chapterGrounding(env, principal, request.chapterId) : undefined
-  return callGemini({ ...request, groundedChapter }, env.GEMINI_API_KEY, fetchImpl)
+async function getOrCreateSession(env: LearningEnv, principal: SessionPrincipal, chapterId: string, requestedSessionId: string | undefined, mode: 'practice' | 'prove_it') {
+  const existing = requestedSessionId
+    ? await env.DB.prepare(`SELECT learning_sessions.id, learning_sessions.mode, learning_sessions.state, learning_sessions.current_activity FROM learning_sessions JOIN chapters ON chapters.id = learning_sessions.chapter_id JOIN courses ON courses.id = chapters.course_id JOIN semesters ON semesters.id = courses.semester_id WHERE learning_sessions.id = ?1 AND learning_sessions.user_id = ?2 AND learning_sessions.chapter_id = ?3`).bind(requestedSessionId, principal.userId, chapterId).first<SessionRow>()
+    : await env.DB.prepare(`SELECT id, mode, state, current_activity FROM learning_sessions WHERE user_id = ?1 AND chapter_id = ?2 AND mode = ?3 AND state IN ('active', 'needs_revision') ORDER BY last_activity_at DESC LIMIT 1`).bind(principal.userId, chapterId, mode).first<SessionRow>()
+  if (existing) return existing
+  const id = crypto.randomUUID()
+  const now = new Date().toISOString()
+  await env.DB.prepare('INSERT INTO learning_sessions (id, user_id, chapter_id, mode, state, current_activity, started_at, last_activity_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)').bind(id, principal.userId, chapterId, mode, 'active', 'recall', now).run()
+  return { id, mode, state: 'active', current_activity: 'recall' } satisfies SessionRow
 }
 
-export function learningError(error: unknown): { code: 'BAD_REQUEST' | 'UNAUTHORIZED' | 'NOT_FOUND' | 'INTERNAL_ERROR'; message: string; status: number } {
+function parseJsonArray(value: string): string[] {
+  try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [] } catch { return [] }
+}
+
+export async function persistResult(env: LearningEnv, principal: SessionPrincipal, request: ReturnType<typeof validateBody>, session: SessionRow, result: GeminiLearningResult, idempotencyKey?: string) {
+  const now = new Date().toISOString()
+  const turnId = crypto.randomUUID()
+  const evaluationId = crypto.randomUUID()
+  const studentText = request.message ?? request.attempt ?? null
+  const sourceReferences = result.evaluation.evidence.map((evidence) => ({ evidence }))
+  const nextActivity = result.evaluation.status === 'failed' ? request.stage : request.mode === 'prove_it' ? 'completed' : request.stage === 'recall' ? 'teach_back' : request.stage === 'teach_back' ? 'application' : 'completed'
+  const nextState = result.evaluation.status === 'failed' && (result.evaluation.score ?? 0) < 60 ? 'needs_revision' : nextActivity === 'completed' ? 'completed' : 'active'
+  const statements: D1PreparedStatement[] = [
+    env.DB.prepare('INSERT INTO learning_turns (id, session_id, sequence_number, activity, student_text, assistant_text, source_references_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence_number), -1) + 1, ?3, ?4, ?5, ?6, ?7 FROM learning_turns WHERE session_id = ?2').bind(turnId, session.id, request.stage, studentText, result.text, JSON.stringify(sourceReferences), now),
+    env.DB.prepare('INSERT INTO evaluations (id, session_id, turn_id, stage, status, score, feedback, misconceptions_json, evidence_json, confidence, model_version, prompt_version, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)').bind(evaluationId, session.id, turnId, result.evaluation.stage, result.evaluation.status, result.evaluation.score, result.evaluation.feedback, JSON.stringify(result.evaluation.misconceptions), JSON.stringify(result.evaluation.evidence), result.evaluation.confidence, result.modelVersion, 'learning-v1', now),
+    env.DB.prepare('UPDATE learning_sessions SET state = ?1, current_activity = ?2, last_activity_at = ?3, completed_at = CASE WHEN ?1 = \'completed\' THEN ?3 ELSE completed_at END WHERE id = ?4 AND user_id = ?5').bind(nextState, nextActivity, now, session.id, principal.userId),
+  ]
+  if (result.evaluation.score !== null) {
+    statements.push(env.DB.prepare('INSERT INTO learning_evidence (id, user_id, chapter_id, session_id, evidence_type, score, confidence, demonstrated, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)').bind(crypto.randomUUID(), principal.userId, request.chapterId, session.id, result.evaluation.stage, result.evaluation.score, result.evaluation.confidence, result.evaluation.status === 'successful' ? 1 : 0, now))
+    if (result.evaluation.status === 'failed' || result.evaluation.score < 60) {
+      statements.push(env.DB.prepare('INSERT INTO revision_flags (id, user_id, chapter_id, reason, priority, status, created_at) SELECT ?1, ?2, ?3, ?4, ?5, \'open\', ?6 WHERE NOT EXISTS (SELECT 1 FROM revision_flags WHERE user_id = ?2 AND chapter_id = ?3 AND status = \'open\')').bind(crypto.randomUUID(), principal.userId, request.chapterId, result.evaluation.feedback || 'Additional retrieval practice is recommended.', Math.max(40, 100 - result.evaluation.score), now))
+    } else {
+      statements.push(env.DB.prepare('UPDATE revision_flags SET status = \'cleared\', cleared_at = ?1 WHERE user_id = ?2 AND chapter_id = ?3 AND status = \'open\'').bind(now, principal.userId, request.chapterId))
+    }
+  }
+  const response = { sessionId: session.id, turnId, text: result.text, evaluation: result.evaluation, modelVersion: result.modelVersion }
+  if (idempotencyKey) statements.push(env.DB.prepare('INSERT INTO idempotency_keys (user_id, operation, key, response_status, response_body, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(principal.userId, 'learning', idempotencyKey, 200, JSON.stringify(response), now))
+  await env.DB.batch(statements)
+  return response
+}
+
+export async function handleLearning(body: unknown, env: LearningEnv, principal: SessionPrincipal, idempotencyKey?: string, fetchImpl: typeof fetch = fetch) {
+  if (idempotencyKey) {
+    const saved = await env.DB.prepare('SELECT response_body FROM idempotency_keys WHERE user_id = ?1 AND operation = ?2 AND key = ?3').bind(principal.userId, 'learning', idempotencyKey).first<{ response_body: string | null }>()
+    if (saved?.response_body) return JSON.parse(saved.response_body) as { sessionId: string; turnId: string; text: string; evaluation: GeminiEvaluation; modelVersion: string }
+  }
+  const request = validateBody(body as LearningBody)
+  const groundedChapter = await chapterGrounding(env, principal, request.chapterId)
+  const session = await getOrCreateSession(env, principal, request.chapterId, request.sessionId, request.mode)
+  const result = await callGemini({ ...request, groundedChapter }, env.GEMINI_API_KEY, fetchImpl)
+  return persistResult(env, principal, request, session, result, idempotencyKey)
+}
+
+export async function getLearningSession(env: LearningEnv, principal: SessionPrincipal, chapterId: string, mode: 'practice' | 'prove_it') {
+  const session = await env.DB.prepare(`SELECT id, mode, state, current_activity FROM learning_sessions WHERE user_id = ?1 AND chapter_id = ?2 AND mode = ?3 ORDER BY last_activity_at DESC LIMIT 1`).bind(principal.userId, chapterId, mode).first<SessionRow>()
+  if (!session) return { sessionId: null, state: 'new', currentActivity: 'recall', turns: [] }
+  const rows = await env.DB.prepare(`SELECT learning_turns.id, learning_turns.activity, learning_turns.student_text, learning_turns.assistant_text, learning_turns.created_at, evaluations.stage, evaluations.status, evaluations.score, evaluations.feedback, evaluations.misconceptions_json, evaluations.evidence_json, evaluations.confidence FROM learning_turns LEFT JOIN evaluations ON evaluations.turn_id = learning_turns.id WHERE learning_turns.session_id = ?1 ORDER BY learning_turns.sequence_number ASC`).bind(session.id).all<SavedTurnRow>()
+  return {
+    sessionId: session.id,
+    state: session.state,
+    currentActivity: session.current_activity,
+    turns: rows.results.map((row) => ({ id: row.id, activity: row.activity, studentText: row.student_text, assistantText: row.assistant_text, createdAt: row.created_at, evaluation: row.stage ? { stage: row.stage, status: row.status, score: row.score, feedback: row.feedback ?? '', misconceptions: parseJsonArray(row.misconceptions_json), evidence: parseJsonArray(row.evidence_json), confidence: row.confidence } : null })),
+  }
+}
+
+export function learningError(error: unknown): { code: 'BAD_REQUEST' | 'NOT_FOUND' | 'INTERNAL_ERROR'; message: string; status: number } {
   if (error instanceof GeminiError) {
     if (error.code === 'MISSING_SECRET') return { code: 'INTERNAL_ERROR', message: 'Learning service is not configured', status: 500 }
     if (error.code === 'TIMEOUT') return { code: 'INTERNAL_ERROR', message: 'Learning service timed out', status: 504 }
     return { code: 'INTERNAL_ERROR', message: 'Learning service returned an invalid response', status: 502 }
   }
   const message = error instanceof Error ? error.message : 'Request could not be completed'
-  if (/Chapter not found/.test(message)) return { code: 'NOT_FOUND', message, status: 404 }
+  if (/Chapter not found|Learning session not found/.test(message)) return { code: 'NOT_FOUND', message, status: 404 }
   return { code: 'BAD_REQUEST', message, status: 400 }
 }

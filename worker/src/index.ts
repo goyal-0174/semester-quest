@@ -18,7 +18,7 @@ import {
   type SessionPrincipal,
   type SessionRow,
 } from './security'
-import { handleLearning, learningError } from './learning'
+import { getLearningSession, handleLearning, learningError } from './learning'
 
 export interface Env {
   DB: D1Database
@@ -169,14 +169,23 @@ export default {
         const principal = await currentPrincipal(request, env)
         if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
         const body = await parseJson<unknown>(request)
-        return withCors(json(await handleLearning(body, env, principal), { status: 200 }, id), request, env)
+        return withCors(json(await handleLearning(body, env, principal, request.headers.get('Idempotency-Key') ?? undefined), { status: 200 }, id), request, env)
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/learning/session') {
+        const principal = await currentPrincipal(request, env)
+        if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
+        const chapterId = url.searchParams.get('chapterId')
+        const mode = url.searchParams.get('mode') === 'prove_it' ? 'prove_it' : 'practice'
+        if (!chapterId) return withCors(errorResponse('BAD_REQUEST', 'chapterId is required', 400, id), request, env)
+        return withCors(json(await getLearningSession(env, principal, chapterId, mode), { status: 200 }, id), request, env)
       }
 
       return withCors(errorResponse('NOT_FOUND', 'Route not found', 404, id), request, env)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unexpected server error'
       const learningFailure = learningError(error)
-      const isLearningError = /operation is invalid|stage is invalid|context is required|message is required|attempt is required|chapterId|selectedSources|previousAttempts|learningHistory|Chapter not found|Learning service/i.test(message) || (error instanceof Error && error.name === 'GeminiError')
+      const isLearningError = /operation is invalid|stage is invalid|context is required|message is required|attempt is required|chapterId|sessionId|mode is invalid|selectedSources|previousAttempts|learningHistory|Chapter not found|Learning service/i.test(message) || (error instanceof Error && error.name === 'GeminiError')
       const code = isLearningError ? learningFailure.code : (/Content-Type|displayName|JSON/i.test(message) ? 'BAD_REQUEST' : 'INTERNAL_ERROR')
       const status = isLearningError ? learningFailure.status : (code === 'BAD_REQUEST' ? 400 : 500)
       const publicMessage = isLearningError ? learningFailure.message : (code === 'BAD_REQUEST' ? message : 'Request could not be completed')
