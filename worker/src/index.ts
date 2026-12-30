@@ -20,7 +20,7 @@ import {
   type SessionRow,
 } from './security'
 import { getLearningSession, handleLearning, learningError } from './learning'
-import { deleteDocument, documentError, getDocumentFile, handleDocumentUpload } from './documents'
+import { analyzeMaterial, deleteDocument, documentError, getDocumentFile, handleDocumentUpload } from './documents'
 import { getCatalog } from './catalog'
 
 export interface Env {
@@ -185,6 +185,12 @@ export default {
         const principal = await currentPrincipal(request, env)
         if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
         return withCors(json(await handleDocumentUpload(request, env, principal, request.headers.get('Idempotency-Key') ?? undefined), { status: 201 }, id), request, env)
+      }
+
+      if (request.method === 'POST' && url.pathname === '/api/analyze-material') {
+        const principal = await currentPrincipal(request, env)
+        if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
+        return withCors(json(await analyzeMaterial(request, env), { status: 200 }, id), request, env)
       }
 
       if (request.method === 'GET' && url.pathname === '/api/catalog') {

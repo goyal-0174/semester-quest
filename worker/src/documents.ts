@@ -98,6 +98,21 @@ async function outlineWithGemini(extraction: PdfExtractionResult, apiKey: string
   } finally { clearTimeout(timer) }
 }
 
+export async function analyzeMaterial(request: Request, env: DocumentEnv) {
+  const form = await request.formData()
+  const file = form.get('file')
+  if (!(file instanceof File)) throw new DocumentProcessingError('FILE_REQUIRED', 'A PDF file is required.')
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) throw new DocumentProcessingError('PDF_ONLY', 'Only PDF uploads are supported.')
+  if (file.size > 5 * 1024 * 1024) throw new PdfExtractionError('FILE_TOO_LARGE', 'The PDF exceeds the maximum supported file size.')
+  const extraction = await extractPdf(new Uint8Array(await file.arrayBuffer()))
+  const chapters = await outlineWithGemini(extraction, env.GEMINI_API_KEY)
+  return {
+    title: cleanName(file.name),
+    sourceName: file.name,
+    chapters: chapters.map((chapter, index) => ({ id: `preview-${index + 1}`, title: chapter.title, summary: chapter.summary, order: chapter.order })),
+  }
+}
+
 function chapterForPage(chapters: OutlineChapter[], page: number): OutlineChapter | undefined {
   return chapters.find((chapter) => page >= chapter.pageStart && page <= chapter.pageEnd)
 }
