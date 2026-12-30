@@ -1,0 +1,18 @@
+name = "semester-quest-api-production"
+main = "src/index.ts"
+compatibility_date = "2026-12-29"
+workers_dev = true
+
+[vars]
+ENVIRONMENT = "production"
+# Set this to the exact GitHub Pages origin before deployment.
+FRONTEND_ORIGIN = "https://goyal-0174.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "semester-quest-db"
+database_id = "5e4f1b31-6a58-4711-ab99-7bfcab2468df"
+migrations_dir = "migrations"
+
+# GEMINI_API_KEY must be configured as a Worker secret; never put it in this file.
+# Deploy with: npx wrangler deploy --config worker/wrangler.competition.toml

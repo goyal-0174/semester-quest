@@ -55,7 +55,7 @@ function errorResponse(
 function corsHeaders(request: Request, env: Env): Headers {
   const headers = new Headers()
   const origin = request.headers.get('Origin')
-  if (origin && (!env.FRONTEND_ORIGIN || origin === env.FRONTEND_ORIGIN)) {
+  if (origin && env.FRONTEND_ORIGIN && origin === env.FRONTEND_ORIGIN) {
     headers.set('Access-Control-Allow-Origin', origin)
     headers.set('Access-Control-Allow-Credentials', 'true')
     headers.set('Vary', 'Origin')
@@ -63,6 +63,10 @@ function corsHeaders(request: Request, env: Env): Headers {
   headers.set('Access-Control-Allow-Headers', 'Content-Type, Idempotency-Key')
   headers.set('Access-Control-Allow-Methods', 'DELETE, GET, POST, OPTIONS')
   return headers
+}
+
+function isConfiguredCrossOrigin(request: Request, env: Env): boolean {
+  return Boolean(env.FRONTEND_ORIGIN && request.headers.get('Origin') === env.FRONTEND_ORIGIN)
 }
 
 function withCors(response: Response, request: Request, env: Env): Response {
@@ -96,7 +100,7 @@ async function currentPrincipal(request: Request, env: Env): Promise<SessionPrin
   }
 }
 
-async function createGuestSession(body: GuestSessionRequest, env: Env, id: string): Promise<Response> {
+async function createGuestSession(body: GuestSessionRequest, request: Request, env: Env, id: string): Promise<Response> {
   const displayName = normalizeDisplayName(body?.displayName)
   const now = new Date()
   const expiresAt = new Date(now.getTime() + SESSION_TTL_SECONDS * 1000).toISOString()
@@ -116,7 +120,7 @@ async function createGuestSession(body: GuestSessionRequest, env: Env, id: strin
     user: { id: userId, displayName },
     session: { id: sessionId, expiresAt },
   }
-  return json(response, { status: 201, headers: { 'Set-Cookie': sessionCookie(token) } }, id)
+  return json(response, { status: 201, headers: { 'Set-Cookie': sessionCookie(token, SESSION_TTL_SECONDS, isConfiguredCrossOrigin(request, env)) } }, id)
 }
 
 async function sessionResponse(request: Request, env: Env, id: string): Promise<Response> {
@@ -134,7 +138,7 @@ async function logout(request: Request, env: Env, id: string): Promise<Response>
     await env.DB.prepare('UPDATE demo_sessions SET revoked_at = ?1 WHERE token_hash = ?2 AND revoked_at IS NULL')
       .bind(new Date().toISOString(), tokenHash).run()
   }
-  return json({ ok: true }, { status: 200, headers: { 'Set-Cookie': clearSessionCookie() } }, id)
+  return json({ ok: true }, { status: 200, headers: { 'Set-Cookie': clearSessionCookie(isConfiguredCrossOrigin(request, env)) } }, id)
 }
 
 export function requireOwner(principal: SessionPrincipal | null, ownerId: string | null | undefined): SessionPrincipal {
@@ -157,7 +161,7 @@ export default {
 
       if (request.method === 'POST' && url.pathname === '/api/auth/guest') {
         const body = await parseJson<GuestSessionRequest>(request)
-        return withCors(await createGuestSession(body ?? {}, env, id), request, env)
+        return withCors(await createGuestSession(body ?? {}, request, env, id), request, env)
       }
 
       if (request.method === 'GET' && url.pathname === '/api/auth/session') {

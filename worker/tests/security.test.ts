@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   assertOwnedRecord,
+  clearSessionCookie,
   getCookie,
   isActiveSession,
   normalizeDisplayName,
@@ -57,4 +58,6 @@ test('reads and serializes the HttpOnly session cookie', () => {
   assert.match(sessionCookie('abc 123'), /HttpOnly/)
   assert.match(sessionCookie('abc 123'), /Secure/)
   assert.match(sessionCookie('abc 123'), /SameSite=Lax/)
+  assert.match(sessionCookie('abc 123', undefined, true), /SameSite=None/)
+  assert.match(clearSessionCookie(true), /SameSite=None/)
 })

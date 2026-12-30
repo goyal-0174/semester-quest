@@ -59,10 +59,10 @@ export function createSessionToken(): string {
   return `${crypto.randomUUID()}_${crypto.randomUUID()}`
 }
 
-export function sessionCookie(token: string, maxAge = SESSION_TTL_SECONDS): string {
-  return `sq_demo_session=${encodeURIComponent(token)}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Lax`
+export function sessionCookie(token: string, maxAge = SESSION_TTL_SECONDS, crossOrigin = false): string {
+  return `sq_demo_session=${encodeURIComponent(token)}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=${crossOrigin ? 'None' : 'Lax'}`
 }
 
-export function clearSessionCookie(): string {
-  return 'sq_demo_session=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax'
+export function clearSessionCookie(crossOrigin = false): string {
+  return `sq_demo_session=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=${crossOrigin ? 'None' : 'Lax'}`
 }
