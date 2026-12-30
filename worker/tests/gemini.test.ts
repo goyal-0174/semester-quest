@@ -23,11 +23,13 @@ const valid = {
 }
 
 test('calls Gemini with server-side auth, structured output, and grounded chapter content', async () => {
+  let url = ''
   let request: RequestInit | undefined
-  const result = await callGemini(input, 'server-secret', async (_url, init) => { request = init; return response(valid) })
+  const result = await callGemini(input, 'server-secret', async (requestUrl, init) => { url = String(requestUrl); request = init; return response(valid) })
   assert.equal(result.text, 'Try comparing percentage changes.')
   assert.equal(result.evaluation.stage, 'teach_back')
   assert.equal((request?.headers as Record<string, string>)['x-goog-api-key'], 'server-secret')
+  assert.match(url, /\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/)
   const body = JSON.parse(String(request?.body)) as { generationConfig: { responseMimeType: string }; contents: Array<{ parts: Array<{ text: string }> }> }
   assert.equal(body.generationConfig.responseMimeType, 'application/json')
   assert.match(body.contents[0].parts[0].text, /Elasticity measures responsiveness/)

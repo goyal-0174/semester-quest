@@ -43,6 +43,8 @@ export class GeminiError extends Error {
   }
 }
 
+export const GEMINI_MODEL = 'gemini-3.5-flash-lite'
+
 const responseSchema = {
   type: 'object',
   properties: {
@@ -122,7 +124,7 @@ function buildPrompt(input: GeminiRequest): string {
 
 export async function callGemini(input: GeminiRequest, apiKey: string | undefined, fetchImpl: typeof fetch = fetch, timeoutMs = 15_000): Promise<GeminiLearningResult> {
   if (!apiKey) throw new GeminiError('MISSING_SECRET', 'Gemini service is not configured')
-  const model = 'gemini-2.0-flash'
+  const model = GEMINI_MODEL
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
