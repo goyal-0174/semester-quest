@@ -41,6 +41,17 @@ function backendUrl(endpoint: string): string {
   return `${configured.replace(/\/$/, '')}${endpoint}`
 }
 
+async function safeFetch(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await authenticatedFetch(input, init)
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(`Could not reach the learning service at ${import.meta.env.VITE_GEMINI_BACKEND_URL ?? 'the configured backend'} (browser network error: ${error.message}). Check your connection and try again.`)
+    }
+    throw error
+  }
+}
+
 function errorMessage(status: number, body: unknown): string {
   if (typeof body === 'object' && body !== null && 'error' in body) {
     const message = (body as { error?: { message?: unknown } }).error?.message
@@ -57,7 +68,7 @@ export function createGeminiProvider(endpoint = '/api/learning', options: { mode
     const idempotencyKey = typeof payload.idempotencyKey === 'string' ? payload.idempotencyKey : crypto.randomUUID()
     const requestPayload = { ...payload }
     delete requestPayload.idempotencyKey
-    const response = await authenticatedFetch(backendUrl(endpoint), {
+    const response = await safeFetch(backendUrl(endpoint), {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
@@ -79,7 +90,7 @@ export function createGeminiProvider(endpoint = '/api/learning', options: { mode
 
 export async function getSavedLearningSession(chapterId: string, mode: 'practice' | 'prove_it' = 'practice', endpoint = '/api/learning/session'): Promise<SavedLearningSession> {
   await ensureAuthenticated(import.meta.env.VITE_GEMINI_BACKEND_URL ?? '')
-  const response = await authenticatedFetch(`${backendUrl(endpoint)}?chapterId=${encodeURIComponent(chapterId)}&mode=${mode}`)
+  const response = await safeFetch(`${backendUrl(endpoint)}?chapterId=${encodeURIComponent(chapterId)}&mode=${mode}`)
   let data: unknown = null
   try { data = await response.json() } catch { /* handled below */ }
   if (!response.ok) throw new Error(errorMessage(response.status, data))
