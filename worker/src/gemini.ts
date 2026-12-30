@@ -1,3 +1,5 @@
+import { fetchGeminiWithRetry } from './geminiTransport'
+
 export type GeminiEvaluation = {
   stage: 'recall' | 'teach_back' | 'application' | 'delayed_retention'
   status: 'pending' | 'successful' | 'failed'
@@ -128,7 +130,7 @@ export async function callGemini(input: GeminiRequest, apiKey: string | undefine
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    const response = await fetchGeminiWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
@@ -137,7 +139,7 @@ export async function callGemini(input: GeminiRequest, apiKey: string | undefine
         generationConfig: { temperature: 0.35, maxOutputTokens: 900, responseMimeType: 'application/json', responseJsonSchema: responseSchema },
       }),
       signal: controller.signal,
-    })
+    }, fetchImpl)
     if (!response.ok) throw new GeminiError('UPSTREAM_ERROR', `Gemini upstream request failed (${response.status})`)
     let body: unknown
     try { body = await response.json() } catch { throw new GeminiError('MALFORMED_RESPONSE', 'Gemini returned invalid JSON') }

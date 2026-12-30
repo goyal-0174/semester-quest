@@ -41,7 +41,9 @@ test('rejects a missing secret without making a request', async () => {
 })
 
 test('maps non-2xx upstream responses without exposing response content', async () => {
-  await assert.rejects(() => callGemini(input, 'secret', async () => response({ secret: 'do not expose' }, 503)), (error: unknown) => error instanceof GeminiError && error.code === 'UPSTREAM_ERROR' && !error.message.includes('do not expose'))
+  let attempts = 0
+  await assert.rejects(() => callGemini(input, 'secret', async () => { attempts += 1; return response({ secret: 'do not expose' }, 503) }), (error: unknown) => error instanceof GeminiError && error.code === 'UPSTREAM_ERROR' && !error.message.includes('do not expose'))
+  assert.equal(attempts, 3)
 })
 
 test('rejects malformed structured output', async () => {

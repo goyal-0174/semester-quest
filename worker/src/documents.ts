@@ -1,6 +1,7 @@
 import type { SessionPrincipal } from './security'
 import { extractPdf, PdfExtractionError, type PdfExtractionResult } from './pdf/extractor'
 import { GEMINI_MODEL, GeminiError } from './gemini'
+import { fetchGeminiWithRetry } from './geminiTransport'
 import { createDocumentStorage, storedDocument, type DocumentStorage } from './documentStorage'
 
 export type DocumentEnv = { DB: D1Database; DOCUMENTS_BUCKET?: R2Bucket; GEMINI_API_KEY?: string }
@@ -65,7 +66,7 @@ async function outlineWithGemini(extraction: PdfExtractionResult, apiKey: string
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 20_000)
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+    const response = await fetchGeminiWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, signal: controller.signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: 'Identify meaningful chapter divisions from the supplied document. Never invent chapters. Preserve page ranges. Return only JSON matching the schema.' }] },
