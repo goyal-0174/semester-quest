@@ -45,6 +45,13 @@ export function getCookie(request: Request, name: string): string | null {
   return null
 }
 
+export function getBearerToken(request: Request): string | null {
+  const value = request.headers.get('Authorization')
+  if (!value) return null
+  const match = value.match(/^Bearer\s+([^\s]+)$/i)
+  return match?.[1] ?? null
+}
+
 export async function hashToken(token: string): Promise<string> {
   const bytes = new TextEncoder().encode(token)
   const digest = await crypto.subtle.digest('SHA-256', bytes)

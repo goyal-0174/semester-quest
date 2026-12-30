@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, Compass, Eye, FilePlus2, Menu, PanelLeftClose, PanelLeftOpen, Send, Settings, Users, X } from 'lucide-react'
 import { ChapterLearningWorkspace } from '@/components/hud/ChapterLearningWorkspace'
 import { INITIAL_SUBJECT_ISLANDS, advanceChapterMilestone, hasDemonstratedEvidence } from '@/data/archipelagoData'
+import { authenticatedFetch, ensureAuthenticated } from '@/services/auth'
 import type { CameraFocusTarget, ChapterBuilding, SubjectId, SubjectIsland } from '@/types/archipelago'
 
 type Page = 'home' | 'subject' | 'insights' | 'squad' | 'settings'
@@ -86,7 +87,8 @@ export function SemesterQuestApp() {
     const hydrate = async () => {
       try {
         const backendOrigin = import.meta.env.VITE_GEMINI_BACKEND_URL?.replace(/\/$/, '') ?? ''
-        const response = await fetch(`${backendOrigin}/api/catalog`, { credentials: 'include' })
+        await ensureAuthenticated(backendOrigin)
+        const response = await authenticatedFetch(`${backendOrigin}/api/catalog`)
         if (!response.ok) return
         const body = await response.json() as { semesters?: Array<{ courses: Array<{ chapters: CatalogChapter[] }> }> }
         if (cancelled) return
@@ -138,8 +140,9 @@ export function SemesterQuestApp() {
       form.append('semester', semester)
       form.append('courseName', file.name.replace(/\.pdf$/i, ''))
       const backendOrigin = import.meta.env.VITE_GEMINI_BACKEND_URL?.replace(/\/$/, '') ?? ''
-      const response = await fetch(`${backendOrigin}/api/documents/upload`, {
-        method: 'POST', credentials: 'include', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: form,
+      await ensureAuthenticated(backendOrigin)
+      const response = await authenticatedFetch(`${backendOrigin}/api/documents/upload`, {
+        method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: form,
       })
       const body = await response.json() as { chapters?: Array<{ id: string; title: string; summary: string; order: number }>; error?: { message?: string } }
       if (!response.ok) throw new Error(body.error?.message || `Upload failed (${response.status})`)

@@ -1,4 +1,5 @@
 import type { LearningContext, LearningProvider, LearningStage } from './learningProvider'
+import { authenticatedFetch, ensureAuthenticated } from './auth'
 
 export type LearningEvaluation = {
   stage: LearningStage | 'delayed_retention'
@@ -40,22 +41,6 @@ function backendUrl(endpoint: string): string {
   return `${configured.replace(/\/$/, '')}${endpoint}`
 }
 
-async function ensureAuthenticated(endpoint: string): Promise<void> {
-  const sessionEndpoint = backendUrl('/api/auth/session')
-  const session = await fetch(sessionEndpoint, { credentials: 'include' })
-  if (!session.ok) throw new Error(`Authentication check failed (${session.status})`)
-  const data = await session.json() as { authenticated?: boolean }
-  if (data.authenticated) return
-  const guest = await fetch(backendUrl('/api/auth/guest'), {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ displayName: 'Guest Learner' }),
-  })
-  if (!guest.ok) throw new Error(`Guest session could not be created (${guest.status})`)
-  void endpoint
-}
-
 function errorMessage(status: number, body: unknown): string {
   if (typeof body === 'object' && body !== null && 'error' in body) {
     const message = (body as { error?: { message?: unknown } }).error?.message
@@ -68,11 +53,11 @@ function errorMessage(status: number, body: unknown): string {
 
 export function createGeminiProvider(endpoint = '/api/learning', options: { mode?: 'practice' | 'prove_it'; sessionId?: string | null } = {}): LearningProvider {
   const request = async (operation: string, payload: Record<string, unknown>): Promise<LearningResponse> => {
-    await ensureAuthenticated(endpoint)
+    await ensureAuthenticated(import.meta.env.VITE_GEMINI_BACKEND_URL ?? '')
     const idempotencyKey = typeof payload.idempotencyKey === 'string' ? payload.idempotencyKey : crypto.randomUUID()
     const requestPayload = { ...payload }
     delete requestPayload.idempotencyKey
-    const response = await fetch(backendUrl(endpoint), {
+    const response = await authenticatedFetch(backendUrl(endpoint), {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
@@ -93,8 +78,8 @@ export function createGeminiProvider(endpoint = '/api/learning', options: { mode
 }
 
 export async function getSavedLearningSession(chapterId: string, mode: 'practice' | 'prove_it' = 'practice', endpoint = '/api/learning/session'): Promise<SavedLearningSession> {
-  await ensureAuthenticated(endpoint)
-  const response = await fetch(`${backendUrl(endpoint)}?chapterId=${encodeURIComponent(chapterId)}&mode=${mode}`, { credentials: 'include' })
+  await ensureAuthenticated(import.meta.env.VITE_GEMINI_BACKEND_URL ?? '')
+  const response = await authenticatedFetch(`${backendUrl(endpoint)}?chapterId=${encodeURIComponent(chapterId)}&mode=${mode}`)
   let data: unknown = null
   try { data = await response.json() } catch { /* handled below */ }
   if (!response.ok) throw new Error(errorMessage(response.status, data))
@@ -109,10 +94,10 @@ export type GeminiDocumentAnalysis = {
 
 /** The backend endpoint for PDF/book analysis. The UI must show this list for confirmation. */
 export async function analyzeMaterial(file: File, endpoint = '/api/analyze-material'): Promise<GeminiDocumentAnalysis> {
-  await ensureAuthenticated(endpoint)
+  await ensureAuthenticated(import.meta.env.VITE_GEMINI_BACKEND_URL ?? '')
   const form = new FormData()
   form.append('file', file)
-  const response = await fetch(backendUrl(endpoint), { method: 'POST', credentials: 'include', body: form })
+  const response = await authenticatedFetch(backendUrl(endpoint), { method: 'POST', body: form })
   if (!response.ok) throw new Error(`Material analysis failed (${response.status})`)
   return response.json() as Promise<GeminiDocumentAnalysis>
 }

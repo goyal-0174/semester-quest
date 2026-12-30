@@ -19,6 +19,7 @@ export interface GuestSessionRequest {
 }
 
 export interface GuestSessionResponse {
+  accessToken: string
   user: {
     id: string
     displayName: string

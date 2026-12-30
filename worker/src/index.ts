@@ -9,6 +9,7 @@ import {
   clearSessionCookie,
   createId,
   createSessionToken,
+  getBearerToken,
   getCookie,
   hashToken,
   isActiveSession,
@@ -60,7 +61,7 @@ function corsHeaders(request: Request, env: Env): Headers {
     headers.set('Access-Control-Allow-Credentials', 'true')
     headers.set('Vary', 'Origin')
   }
-  headers.set('Access-Control-Allow-Headers', 'Content-Type, Idempotency-Key')
+  headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key')
   headers.set('Access-Control-Allow-Methods', 'DELETE, GET, POST, OPTIONS')
   return headers
 }
@@ -82,7 +83,7 @@ async function parseJson<T>(request: Request): Promise<T> {
 }
 
 async function currentPrincipal(request: Request, env: Env): Promise<SessionPrincipal | null> {
-  const token = getCookie(request, SESSION_COOKIE)
+  const token = getCookie(request, SESSION_COOKIE) ?? getBearerToken(request)
   if (!token) return null
   const tokenHash = await hashToken(token)
   const row = await env.DB.prepare(
@@ -117,6 +118,7 @@ async function createGuestSession(body: GuestSessionRequest, request: Request, e
   ])
 
   const response: GuestSessionResponse = {
+    accessToken: token,
     user: { id: userId, displayName },
     session: { id: sessionId, expiresAt },
   }
@@ -132,7 +134,7 @@ async function sessionResponse(request: Request, env: Env, id: string): Promise<
 }
 
 async function logout(request: Request, env: Env, id: string): Promise<Response> {
-  const token = getCookie(request, SESSION_COOKIE)
+  const token = getCookie(request, SESSION_COOKIE) ?? getBearerToken(request)
   if (token) {
     const tokenHash = await hashToken(token)
     await env.DB.prepare('UPDATE demo_sessions SET revoked_at = ?1 WHERE token_hash = ?2 AND revoked_at IS NULL')
