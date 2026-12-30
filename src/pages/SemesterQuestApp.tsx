@@ -14,6 +14,33 @@ const states = {
   solid: { title: 'Solid', text: 'Demonstrated and retained', color: 'solid' },
 } as const
 
+type CatalogChapter = {
+  id: string
+  title: string
+  summary: string
+  order: number
+  building?: { architecture: string | null; localPosition: [number, number, number]; state: string | null; stage: number; revisionPriority: number; needsRevision: boolean; recommendedActivity: string }
+  progress?: { recallScore: number | null; teachBackScore: number | null; applicationScore: number | null; openRevision: { reason: string; priority: number } | null }
+}
+
+function catalogChapterToBuilding(chapter: CatalogChapter, subjectId: SubjectId, index: number): ChapterBuilding {
+  const architectures = ['library', 'laboratory', 'research_center', 'spire_tower', 'modern_glass'] as const
+  const architecture = architectures.includes(chapter.building?.architecture as typeof architectures[number]) ? chapter.building!.architecture as typeof architectures[number] : architectures[index % architectures.length]
+  const states = ['solid', 'fading', 'dashed_ghost', 'under_construction'] as const
+  const state = states.includes(chapter.building?.state as typeof states[number]) ? chapter.building!.state as typeof states[number] : 'dashed_ghost'
+  const stage = Math.max(0, Math.min(5, Math.round(chapter.building?.stage ?? 0))) as 0 | 1 | 2 | 3 | 4 | 5
+  return {
+    id: chapter.id, subjectId, name: chapter.title, shortCode: `G${String(index + 1).padStart(2, '0')}`, topicSummary: chapter.summary,
+    state, stage, architecture, localPosition: chapter.building?.localPosition ?? [((index % 5) - 2) * 2.4, 0, Math.floor(index / 5) * 2.4], rotationY: 0,
+    recallScore: chapter.progress?.recallScore ?? null, explanationScore: chapter.progress?.teachBackScore ?? null, applicationScore: chapter.progress?.applicationScore ?? null,
+    lastAssessed: chapter.progress?.recallScore !== null && chapter.progress?.recallScore !== undefined ? 'Persisted evidence' : 'Not yet assessed',
+    nextReassessment: chapter.progress?.openRevision ? 'Revision due now' : 'After first learning session', attentionReason: chapter.progress?.openRevision?.reason ?? 'Persisted chapter', repeatedMistakes: [],
+    recommendedActivity: chapter.building?.recommendedActivity ?? 'Start with source-free recall.', revisionPriority: chapter.progress?.openRevision?.priority ?? chapter.building?.revisionPriority ?? 0,
+    needsRevision: Boolean(chapter.progress?.openRevision) || chapter.building?.needsRevision === true,
+    learningPrompt: { recallPrompt: `What do you already know about ${chapter.title}?`, recallHint: 'Begin without looking at the source.', teachBackPrompt: `Explain ${chapter.title} in your own words.`, applicationPrompt: `Apply the main idea from ${chapter.title} to a new example.`, expectedKeywords: [] },
+  }
+}
+
 export function SemesterQuestApp() {
   const [islands, setIslands] = useState(INITIAL_SUBJECT_ISLANDS)
   const [page, setPage] = useState<Page>('home')
@@ -54,6 +81,29 @@ export function SemesterQuestApp() {
     media.addEventListener('change', sync)
     return () => media.removeEventListener('change', sync)
   }, [])
+  useEffect(() => {
+    let cancelled = false
+    const hydrate = async () => {
+      try {
+        const backendOrigin = import.meta.env.VITE_GEMINI_BACKEND_URL?.replace(/\/$/, '') ?? ''
+        const response = await fetch(`${backendOrigin}/api/catalog`, { credentials: 'include' })
+        if (!response.ok) return
+        const body = await response.json() as { semesters?: Array<{ courses: Array<{ chapters: CatalogChapter[] }> }> }
+        if (cancelled) return
+        const chapters = body.semesters?.flatMap((semester) => semester.courses.flatMap((course) => course.chapters)) ?? []
+        setIslands((previous) => {
+          const existing = new Set(previous.flatMap((island) => island.chapters.map((chapter) => chapter.id)))
+          const generated = chapters.filter((chapter) => !existing.has(chapter.id)).map((chapter, index) => catalogChapterToBuilding(chapter, subjectId, index))
+          if (!generated.length) return previous
+          return previous.map((island) => island.id === subjectId ? { ...island, chapters: [...island.chapters, ...generated] } : island)
+        })
+      } catch {
+        // The static prototype world remains available when the optional catalog is unavailable.
+      }
+    }
+    void hydrate()
+    return () => { cancelled = true }
+  }, [subjectId])
   const moveCamera = (target: CameraFocusTarget) => { setFocusTarget(target); setFocusNonce((value) => value + 1) }
   const openSubject = (id: SubjectId) => { setChapterId(null); setSubjectId(id); setPage('subject'); moveCamera({ kind: 'island', subjectId: id }) }
   const openObservatory = (id: SubjectId) => { setChapterId(null); setSubjectId(id); setPage('subject'); moveCamera({ kind: 'observatory', subjectId: id }) }

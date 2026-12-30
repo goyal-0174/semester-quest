@@ -19,11 +19,12 @@ import {
   type SessionRow,
 } from './security'
 import { getLearningSession, handleLearning, learningError } from './learning'
-import { documentError, handleDocumentUpload } from './documents'
+import { deleteDocument, documentError, getDocumentFile, handleDocumentUpload } from './documents'
+import { getCatalog } from './catalog'
 
 export interface Env {
   DB: D1Database
-  DOCUMENTS_BUCKET: R2Bucket
+  DOCUMENTS_BUCKET?: R2Bucket
   GEMINI_API_KEY?: string
   FRONTEND_ORIGIN?: string
   ENVIRONMENT?: string
@@ -60,7 +61,7 @@ function corsHeaders(request: Request, env: Env): Headers {
     headers.set('Vary', 'Origin')
   }
   headers.set('Access-Control-Allow-Headers', 'Content-Type, Idempotency-Key')
-  headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+  headers.set('Access-Control-Allow-Methods', 'DELETE, GET, POST, OPTIONS')
   return headers
 }
 
@@ -180,6 +181,37 @@ export default {
         return withCors(json(await handleDocumentUpload(request, env, principal, request.headers.get('Idempotency-Key') ?? undefined), { status: 201 }, id), request, env)
       }
 
+      if (request.method === 'GET' && url.pathname === '/api/catalog') {
+        const principal = await currentPrincipal(request, env)
+        if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
+        return withCors(json(await getCatalog(env, principal), { status: 200 }, id), request, env)
+      }
+
+      if (request.method === 'GET' && ['/api/semesters', '/api/courses', '/api/documents', '/api/chapters'].includes(url.pathname)) {
+        const principal = await currentPrincipal(request, env)
+        if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
+        const catalog = await getCatalog(env, principal)
+        if (url.pathname === '/api/semesters') return withCors(json({ semesters: catalog.semesters }, { status: 200 }, id), request, env)
+        if (url.pathname === '/api/courses') return withCors(json({ courses: catalog.semesters.flatMap((semester) => semester.courses) }, { status: 200 }, id), request, env)
+        if (url.pathname === '/api/documents') return withCors(json({ documents: catalog.semesters.flatMap((semester) => semester.courses.flatMap((course) => course.documents)) }, { status: 200 }, id), request, env)
+        return withCors(json({ chapters: catalog.semesters.flatMap((semester) => semester.courses.flatMap((course) => course.chapters)) }, { status: 200 }, id), request, env)
+      }
+
+      const documentFileMatch = url.pathname.match(/^\/api\/documents\/([^/]+)\/file$/)
+      if (request.method === 'GET' && documentFileMatch) {
+        const principal = await currentPrincipal(request, env)
+        if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
+        const file = await getDocumentFile(env, principal, documentFileMatch[1])
+        return withCors(new Response(file.body, { status: 200, headers: { 'Content-Type': file.contentType, 'Content-Disposition': `attachment; filename="${file.filename.replace(/["\\\r\n]/g, '_')}"`, ETag: file.etag } }), request, env)
+      }
+
+      const documentMatch = url.pathname.match(/^\/api\/documents\/([^/]+)$/)
+      if (request.method === 'DELETE' && documentMatch) {
+        const principal = await currentPrincipal(request, env)
+        if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
+        return withCors(json(await deleteDocument(env, principal, documentMatch[1]), { status: 200 }, id), request, env)
+      }
+
       if (request.method === 'GET' && url.pathname === '/api/learning/session') {
         const principal = await currentPrincipal(request, env)
         if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
@@ -194,7 +226,7 @@ export default {
       const message = error instanceof Error ? error.message : 'Unexpected server error'
       const learningFailure = learningError(error)
       const documentFailure = documentError(error)
-      const isDocumentError = /PDF|document|course|chapter|R2|FILE_REQUIRED|processing|Gemini chapter/i.test(message) || (error instanceof Error && error.name === 'PdfExtractionError')
+      const isDocumentError = /PDF|document|course|chapter|R2|FILE_REQUIRED|processing|Gemini chapter|retained/i.test(message) || (error instanceof Error && error.name === 'PdfExtractionError')
       const isLearningError = /operation is invalid|stage is invalid|context is required|message is required|attempt is required|chapterId|sessionId|mode is invalid|selectedSources|previousAttempts|learningHistory|Chapter not found|Learning service/i.test(message) || (error instanceof Error && error.name === 'GeminiError')
       const code = isDocumentError ? documentFailure.code : isLearningError ? learningFailure.code : (/Content-Type|displayName|JSON/i.test(message) ? 'BAD_REQUEST' : 'INTERNAL_ERROR')
       const status = isDocumentError ? documentFailure.status : isLearningError ? learningFailure.status : (code === 'BAD_REQUEST' ? 400 : 500)

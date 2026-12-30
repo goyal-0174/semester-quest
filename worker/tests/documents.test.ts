@@ -44,6 +44,7 @@ function request(bytes: Uint8Array, name = 'notes.pdf', type = 'application/pdf'
 }
 
 function env(db = new FakeDb(), bucket = new FakeBucket()) { return { DB: db, DOCUMENTS_BUCKET: bucket, GEMINI_API_KEY: 'test-secret' } }
+function envWithoutR2(db = new FakeDb()) { return { DB: db, GEMINI_API_KEY: 'test-secret' } }
 
 test('rejects non-PDF uploads before storage', async () => {
   const db = new FakeDb(); const bucket = new FakeBucket()
@@ -92,10 +93,26 @@ test('persists Gemini chapters, page chunks, buildings, and a ready document', a
   }
 })
 
+test('processes a PDF without R2 and records extracted-only storage', async () => {
+  const db = new FakeDb()
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ chapters: [{ title: 'Supply and Demand', summary: 'Core market relationships.', learningObjective: 'Explain equilibrium.', order: 0, pageStart: 1, pageEnd: 1 }] }) }] } }] }), { status: 200 })) as typeof fetch
+  try {
+    const result = await handleDocumentUpload(request(await readFile(fixture)), envWithoutR2(db), principal)
+    assert.equal(result.status, 'ready')
+    assert.equal(result.storage, 'extracted_only')
+    assert.equal(result.originalRetained, false)
+    const insert = db.runs.find((statement) => statement.sql.includes('INSERT INTO documents'))
+    assert.equal(insert?.values[4], null)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('returns an existing processing document without a second insert', async () => {
   const db = new FakeDb(); const bucket = new FakeBucket(); db.document = { id: 'document-1', processing_status: 'processing', storage_key: 'users/user-1/documents/document-1.pdf' }
   const result = await handleDocumentUpload(request(new Uint8Array([1, 2, 3]), 'same.pdf', 'application/pdf'), env(db, bucket), principal)
-  assert.deepEqual(result, { documentId: 'document-1', courseId: 'course-1', status: 'processing', chapters: [] })
+  assert.deepEqual(result, { documentId: 'document-1', courseId: 'course-1', status: 'processing', chapters: [], storage: 'r2', originalRetained: true })
   assert.equal(bucket.objects.size, 0)
   assert.equal(db.batches.flat().filter((statement) => statement.sql.includes('INSERT INTO documents')).length, 0)
 })

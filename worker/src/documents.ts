@@ -1,8 +1,9 @@
 import type { SessionPrincipal } from './security'
 import { extractPdf, PdfExtractionError, type PdfExtractionResult } from './pdf/extractor'
 import { GeminiError } from './gemini'
+import { createDocumentStorage, storedDocument, type DocumentStorage } from './documentStorage'
 
-export type DocumentEnv = { DB: D1Database; DOCUMENTS_BUCKET: R2Bucket; GEMINI_API_KEY?: string }
+export type DocumentEnv = { DB: D1Database; DOCUMENTS_BUCKET?: R2Bucket; GEMINI_API_KEY?: string }
 
 type ExistingDocument = { id: string; processing_status: string; storage_key: string | null }
 type CourseRow = { id: string }
@@ -101,16 +102,17 @@ function chapterForPage(chapters: OutlineChapter[], page: number): OutlineChapte
   return chapters.find((chapter) => page >= chapter.pageStart && page <= chapter.pageEnd)
 }
 
-async function existingResponse(env: DocumentEnv, courseId: string, hash: string) {
+async function existingResponse(env: DocumentEnv, courseId: string, hash: string, storage: DocumentStorage) {
   const existing = await env.DB.prepare('SELECT id, processing_status, storage_key FROM documents WHERE course_id = ?1 AND file_hash = ?2').bind(courseId, hash).first<ExistingDocument>()
   if (!existing) return null
-  if (existing.processing_status !== 'ready') return { documentId: existing.id, courseId, status: existing.processing_status, chapters: [] }
+  const stored = existing.storage_key ? storedDocument(storage, existing.storage_key) : { mode: 'extracted_only' as const, storageKey: null, originalRetained: false }
+  if (existing.processing_status !== 'ready') return { documentId: existing.id, courseId, status: existing.processing_status, chapters: [], storage: stored.mode, originalRetained: stored.originalRetained }
   const chapters = await env.DB.prepare('SELECT id, title, summary, learning_objective, order_index FROM chapters WHERE document_id = ?1 ORDER BY order_index ASC').bind(existing.id).all<{ id: string; title: string; summary: string; learning_objective: string; order_index: number }>()
-  return { documentId: existing.id, courseId, status: 'ready', chapters: chapters.results.map((chapter) => ({ id: chapter.id, title: chapter.title, summary: chapter.summary, learningObjective: chapter.learning_objective, order: chapter.order_index })) }
+  return { documentId: existing.id, courseId, status: 'ready', chapters: chapters.results.map((chapter) => ({ id: chapter.id, title: chapter.title, summary: chapter.summary, learningObjective: chapter.learning_objective, order: chapter.order_index })), storage: stored.mode, originalRetained: stored.originalRetained }
 }
 
 export async function handleDocumentUpload(request: Request, env: DocumentEnv, principal: SessionPrincipal, idempotencyKey?: string) {
-  if (!env.DOCUMENTS_BUCKET) throw new DocumentProcessingError('R2_NOT_CONFIGURED', 'Private document storage is not configured.', 500)
+  const storage = createDocumentStorage(env.DOCUMENTS_BUCKET)
   if (idempotencyKey) {
     const replay = await env.DB.prepare('SELECT response_body FROM idempotency_keys WHERE user_id = ?1 AND operation = \'document_upload\' AND key = ?2')
       .bind(principal.userId, idempotencyKey).first<{ response_body: string | null }>()
@@ -125,12 +127,13 @@ export async function handleDocumentUpload(request: Request, env: DocumentEnv, p
   const hash = await sha256(bytes)
   const now = new Date().toISOString()
   const courseId = await courseForUpload(env, principal, form, now)
-  const duplicate = await existingResponse(env, courseId, hash)
+  const duplicate = await existingResponse(env, courseId, hash, storage)
   if (duplicate) return duplicate
   const documentId = crypto.randomUUID()
   const storageKey = `users/${principal.userId}/documents/${documentId}.pdf`
-  await env.DOCUMENTS_BUCKET.put(storageKey, bytes, { httpMetadata: { contentType: 'application/pdf', cacheControl: 'private, no-store' }, customMetadata: { ownerId: principal.userId, documentId, originalFilename: file.name } })
-  await env.DB.prepare('INSERT INTO documents (id, course_id, original_filename, mime_type, storage_key, file_hash, processing_status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(documentId, courseId, file.name.slice(0, 255), 'application/pdf', storageKey, hash, 'processing', now).run()
+  const stored = storedDocument(storage, storageKey)
+  await storage.put(storageKey, bytes, file.name, principal.userId, documentId)
+  await env.DB.prepare('INSERT INTO documents (id, course_id, original_filename, mime_type, storage_key, file_hash, processing_status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(documentId, courseId, file.name.slice(0, 255), 'application/pdf', stored.storageKey, hash, 'processing', now).run()
   try {
     const extraction = await extractPdf(bytes)
     const chapters = await outlineWithGemini(extraction, env.GEMINI_API_KEY)
@@ -146,7 +149,7 @@ export async function handleDocumentUpload(request: Request, env: DocumentEnv, p
       if (page.text.trim() && chapter) statements.push(env.DB.prepare('INSERT INTO document_chunks (id, document_id, chapter_id, section_title, page_start, page_end, text, sequence_number) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(crypto.randomUUID(), documentId, chapterIds[chapters.indexOf(chapter)], chapter.title, page.pageNumber, page.pageNumber, page.text.trim(), index))
     })
     statements.push(env.DB.prepare('UPDATE documents SET processing_status = \'ready\', processed_at = ?1, processing_error = NULL WHERE id = ?2').bind(new Date().toISOString(), documentId))
-    const response = { documentId, courseId, status: 'ready', chapters: chapters.map((chapter, index) => ({ id: chapterIds[index], title: chapter.title, summary: chapter.summary, learningObjective: chapter.learningObjective, order: index })) }
+    const response = { documentId, courseId, status: 'ready', chapters: chapters.map((chapter, index) => ({ id: chapterIds[index], title: chapter.title, summary: chapter.summary, learningObjective: chapter.learningObjective, order: index })), storage: stored.mode, originalRetained: stored.originalRetained }
     if (idempotencyKey) statements.push(env.DB.prepare('INSERT INTO idempotency_keys (user_id, operation, key, response_status, response_body, created_at) VALUES (?1, \'document_upload\', ?2, 201, ?3, ?4)').bind(principal.userId, idempotencyKey, JSON.stringify(response), now))
     await env.DB.batch(statements)
     return response
@@ -156,6 +159,29 @@ export async function handleDocumentUpload(request: Request, env: DocumentEnv, p
     if (error instanceof PdfExtractionError || error instanceof DocumentProcessingError) throw error
     throw new DocumentProcessingError('PROCESSING_FAILED', 'Document processing failed.', 500)
   }
+}
+
+export async function getDocumentFile(env: DocumentEnv, principal: SessionPrincipal, documentId: string) {
+  const row = await env.DB.prepare(`SELECT documents.storage_key, documents.original_filename
+      FROM documents JOIN courses ON courses.id = documents.course_id
+      JOIN semesters ON semesters.id = courses.semester_id
+      WHERE documents.id = ?1 AND semesters.user_id = ?2`).bind(documentId, principal.userId).first<{ storage_key: string | null; original_filename: string }>()
+  if (!row) throw new DocumentProcessingError('DOCUMENT_NOT_FOUND', 'Document not found.', 404)
+  if (!row.storage_key) throw new DocumentProcessingError('ORIGINAL_NOT_RETAINED', 'The original PDF was not retained because private R2 storage is unavailable.', 404)
+  const object = await createDocumentStorage(env.DOCUMENTS_BUCKET).get(row.storage_key)
+  if (!object) throw new DocumentProcessingError('DOCUMENT_NOT_FOUND', 'Document content is unavailable.', 404)
+  return { body: object.body, filename: row.original_filename, contentType: object.httpMetadata?.contentType ?? 'application/pdf', etag: object.httpEtag }
+}
+
+export async function deleteDocument(env: DocumentEnv, principal: SessionPrincipal, documentId: string) {
+  const row = await env.DB.prepare(`SELECT documents.storage_key
+      FROM documents JOIN courses ON courses.id = documents.course_id
+      JOIN semesters ON semesters.id = courses.semester_id
+      WHERE documents.id = ?1 AND semesters.user_id = ?2`).bind(documentId, principal.userId).first<{ storage_key: string | null }>()
+  if (!row) throw new DocumentProcessingError('DOCUMENT_NOT_FOUND', 'Document not found.', 404)
+  if (row.storage_key) await createDocumentStorage(env.DOCUMENTS_BUCKET).delete(row.storage_key)
+  await env.DB.prepare('DELETE FROM documents WHERE id = ?1').bind(documentId).run()
+  return { ok: true, documentId }
 }
 
 export function documentError(error: unknown): { code: string; message: string; status: number } {
