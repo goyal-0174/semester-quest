@@ -1,0 +1,166 @@
+import type { SessionPrincipal } from './security'
+import { extractPdf, PdfExtractionError, type PdfExtractionResult } from './pdf/extractor'
+import { GeminiError } from './gemini'
+
+export type DocumentEnv = { DB: D1Database; DOCUMENTS_BUCKET: R2Bucket; GEMINI_API_KEY?: string }
+
+type ExistingDocument = { id: string; processing_status: string; storage_key: string | null }
+type CourseRow = { id: string }
+type OutlineChapter = { title: string; summary: string; learningObjective: string; order: number; pageStart: number; pageEnd: number }
+
+export class DocumentProcessingError extends Error {
+  constructor(public readonly code: string, message: string, public readonly status = 400) { super(message); this.name = 'DocumentProcessingError' }
+}
+
+const outlineSchema = {
+  type: 'object',
+  properties: {
+    chapters: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' }, summary: { type: 'string' }, learningObjective: { type: 'string' }, order: { type: 'integer' }, pageStart: { type: 'integer' }, pageEnd: { type: 'integer' },
+        },
+        required: ['title', 'summary', 'learningObjective', 'order', 'pageStart', 'pageEnd'],
+      },
+    },
+  },
+  required: ['chapters'],
+} as const
+
+function cleanName(name: string): string {
+  return name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || 'Imported course'
+}
+
+async function sha256(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('')
+}
+
+async function courseForUpload(env: DocumentEnv, principal: SessionPrincipal, form: FormData, now: string): Promise<string> {
+  const requested = form.get('courseId')
+  if (typeof requested === 'string' && requested.trim()) {
+    const row = await env.DB.prepare('SELECT courses.id FROM courses JOIN semesters ON semesters.id = courses.semester_id WHERE courses.id = ?1 AND semesters.user_id = ?2').bind(requested.trim(), principal.userId).first<CourseRow>()
+    if (!row) throw new DocumentProcessingError('COURSE_NOT_FOUND', 'The selected course does not belong to this learner.', 404)
+    return row.id
+  }
+  const semesterLabel = typeof form.get('semester') === 'string' ? String(form.get('semester')).trim().slice(0, 120) : 'Fall 2026'
+  const courseName = typeof form.get('courseName') === 'string' ? cleanName(String(form.get('courseName'))) : 'Imported course'
+  const semesterId = crypto.randomUUID()
+  const courseId = crypto.randomUUID()
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO semesters (id, user_id, label, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT(user_id, label) DO NOTHING').bind(semesterId, principal.userId, semesterLabel || 'Fall 2026', now),
+    env.DB.prepare('INSERT INTO courses (id, semester_id, name, description, created_at, updated_at) SELECT ?1, semesters.id, ?2, ?3, ?4, ?4 FROM semesters WHERE semesters.user_id = ?5 AND semesters.label = ?6').bind(courseId, courseName, 'Imported from a private PDF document.', now, principal.userId, semesterLabel || 'Fall 2026'),
+  ])
+  const row = await env.DB.prepare('SELECT courses.id FROM courses JOIN semesters ON semesters.id = courses.semester_id WHERE courses.id = ?1 AND semesters.user_id = ?2').bind(courseId, principal.userId).first<CourseRow>()
+  if (!row) throw new DocumentProcessingError('COURSE_CREATE_FAILED', 'The course could not be created.', 500)
+  return row.id
+}
+
+async function outlineWithGemini(extraction: PdfExtractionResult, apiKey: string | undefined): Promise<OutlineChapter[]> {
+  if (!apiKey) throw new DocumentProcessingError('MISSING_GEMINI_SECRET', 'Document chapter generation is not configured.', 500)
+  const pages = extraction.pages.map((page) => `PAGE ${page.pageNumber}\n${page.text}`).join('\n\n').slice(0, 100_000)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 20_000)
+  try {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, signal: controller.signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: 'Identify meaningful chapter divisions from the supplied document. Never invent chapters. Preserve page ranges. Return only JSON matching the schema.' }] },
+        contents: [{ role: 'user', parts: [{ text: `Create an ordered chapter outline from this extracted PDF text. Each page range must be within pages 1-${extraction.pageCount}.\n\n${pages}` }] }],
+        generationConfig: { temperature: 0.1, maxOutputTokens: 1_500, responseMimeType: 'application/json', responseJsonSchema: outlineSchema },
+      }),
+    })
+    if (!response.ok) throw new DocumentProcessingError('GEMINI_OUTLINE_FAILED', `Gemini chapter generation failed (${response.status}).`, 502)
+    const body = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
+    const text = body.candidates?.[0]?.content?.parts?.[0]?.text
+    if (!text) throw new DocumentProcessingError('GEMINI_OUTLINE_FAILED', 'Gemini returned no chapter outline.', 502)
+    let parsed: unknown
+    try { parsed = JSON.parse(text) } catch { throw new DocumentProcessingError('GEMINI_OUTLINE_FAILED', 'Gemini returned malformed chapter outline JSON.', 502) }
+    const chapters = (parsed as { chapters?: unknown }).chapters
+    if (!Array.isArray(chapters) || chapters.length === 0) throw new DocumentProcessingError('NO_CHAPTERS', 'No meaningful chapters could be identified in this PDF.')
+    const normalized = chapters.map((item, index) => {
+      const value = item as Record<string, unknown>
+      const pageStart = Number(value.pageStart)
+      const pageEnd = Number(value.pageEnd)
+      const title = typeof value.title === 'string' ? value.title.trim().slice(0, 240) : ''
+      if (!title || !Number.isInteger(pageStart) || !Number.isInteger(pageEnd) || pageStart < 1 || pageEnd < pageStart || pageEnd > extraction.pageCount) throw new DocumentProcessingError('INVALID_CHAPTER_OUTLINE', 'Gemini returned an invalid page range.', 502)
+      return { title, summary: typeof value.summary === 'string' ? value.summary.trim().slice(0, 2_000) : '', learningObjective: typeof value.learningObjective === 'string' ? value.learningObjective.trim().slice(0, 2_000) : '', order: index, pageStart, pageEnd }
+    })
+    return normalized.sort((a, b) => a.pageStart - b.pageStart).map((chapter, index) => ({ ...chapter, order: index }))
+  } catch (error) {
+    if (error instanceof DocumentProcessingError) throw error
+    if (error instanceof DOMException && error.name === 'AbortError') throw new DocumentProcessingError('GEMINI_TIMEOUT', 'Gemini chapter generation timed out.', 504)
+    if (error instanceof Error && error.name === 'AbortError') throw new DocumentProcessingError('GEMINI_TIMEOUT', 'Gemini chapter generation timed out.', 504)
+    throw new DocumentProcessingError('GEMINI_OUTLINE_FAILED', 'Gemini chapter generation could not be completed.', 502)
+  } finally { clearTimeout(timer) }
+}
+
+function chapterForPage(chapters: OutlineChapter[], page: number): OutlineChapter | undefined {
+  return chapters.find((chapter) => page >= chapter.pageStart && page <= chapter.pageEnd)
+}
+
+async function existingResponse(env: DocumentEnv, courseId: string, hash: string) {
+  const existing = await env.DB.prepare('SELECT id, processing_status, storage_key FROM documents WHERE course_id = ?1 AND file_hash = ?2').bind(courseId, hash).first<ExistingDocument>()
+  if (!existing) return null
+  if (existing.processing_status !== 'ready') return { documentId: existing.id, courseId, status: existing.processing_status, chapters: [] }
+  const chapters = await env.DB.prepare('SELECT id, title, summary, learning_objective, order_index FROM chapters WHERE document_id = ?1 ORDER BY order_index ASC').bind(existing.id).all<{ id: string; title: string; summary: string; learning_objective: string; order_index: number }>()
+  return { documentId: existing.id, courseId, status: 'ready', chapters: chapters.results.map((chapter) => ({ id: chapter.id, title: chapter.title, summary: chapter.summary, learningObjective: chapter.learning_objective, order: chapter.order_index })) }
+}
+
+export async function handleDocumentUpload(request: Request, env: DocumentEnv, principal: SessionPrincipal, idempotencyKey?: string) {
+  if (!env.DOCUMENTS_BUCKET) throw new DocumentProcessingError('R2_NOT_CONFIGURED', 'Private document storage is not configured.', 500)
+  if (idempotencyKey) {
+    const replay = await env.DB.prepare('SELECT response_body FROM idempotency_keys WHERE user_id = ?1 AND operation = \'document_upload\' AND key = ?2')
+      .bind(principal.userId, idempotencyKey).first<{ response_body: string | null }>()
+    if (replay?.response_body) return JSON.parse(replay.response_body) as { documentId: string; courseId: string; status: string; chapters: unknown[] }
+  }
+  const form = await request.formData()
+  const file = form.get('file')
+  if (!(file instanceof File)) throw new DocumentProcessingError('FILE_REQUIRED', 'A PDF file is required.')
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) throw new DocumentProcessingError('PDF_ONLY', 'Only PDF uploads are supported.')
+  if (file.size > 5 * 1024 * 1024) throw new PdfExtractionError('FILE_TOO_LARGE', 'The PDF exceeds the maximum supported file size.')
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const hash = await sha256(bytes)
+  const now = new Date().toISOString()
+  const courseId = await courseForUpload(env, principal, form, now)
+  const duplicate = await existingResponse(env, courseId, hash)
+  if (duplicate) return duplicate
+  const documentId = crypto.randomUUID()
+  const storageKey = `users/${principal.userId}/documents/${documentId}.pdf`
+  await env.DOCUMENTS_BUCKET.put(storageKey, bytes, { httpMetadata: { contentType: 'application/pdf', cacheControl: 'private, no-store' }, customMetadata: { ownerId: principal.userId, documentId, originalFilename: file.name } })
+  await env.DB.prepare('INSERT INTO documents (id, course_id, original_filename, mime_type, storage_key, file_hash, processing_status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(documentId, courseId, file.name.slice(0, 255), 'application/pdf', storageKey, hash, 'processing', now).run()
+  try {
+    const extraction = await extractPdf(bytes)
+    const chapters = await outlineWithGemini(extraction, env.GEMINI_API_KEY)
+    const chapterIds = chapters.map(() => crypto.randomUUID())
+    const statements: D1PreparedStatement[] = []
+    chapters.forEach((chapter, index) => {
+      const chapterId = chapterIds[index]
+      statements.push(env.DB.prepare('INSERT INTO chapters (id, course_id, document_id, title, summary, learning_objective, order_index, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(chapterId, courseId, documentId, chapter.title, chapter.summary, chapter.learningObjective, index, now))
+      statements.push(env.DB.prepare('INSERT INTO buildings (id, course_id, chapter_id, name, architecture_type, local_position_json, state, stage, revision_priority, needs_revision, recommended_activity, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, \'dashed_ghost\', 0, 0, 0, ?7, ?8, ?8)').bind(crypto.randomUUID(), courseId, chapterId, chapter.title, ['library', 'laboratory', 'research_center', 'spire_tower', 'modern_glass'][index % 5], JSON.stringify([((index % 5) - 2) * 2.4, 0, Math.floor(index / 5) * 2.4]), 'Start with source-free recall.', now))
+    })
+    extraction.pages.forEach((page, index) => {
+      const chapter = chapterForPage(chapters, page.pageNumber)
+      if (page.text.trim() && chapter) statements.push(env.DB.prepare('INSERT INTO document_chunks (id, document_id, chapter_id, section_title, page_start, page_end, text, sequence_number) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(crypto.randomUUID(), documentId, chapterIds[chapters.indexOf(chapter)], chapter.title, page.pageNumber, page.pageNumber, page.text.trim(), index))
+    })
+    statements.push(env.DB.prepare('UPDATE documents SET processing_status = \'ready\', processed_at = ?1, processing_error = NULL WHERE id = ?2').bind(new Date().toISOString(), documentId))
+    const response = { documentId, courseId, status: 'ready', chapters: chapters.map((chapter, index) => ({ id: chapterIds[index], title: chapter.title, summary: chapter.summary, learningObjective: chapter.learningObjective, order: index })) }
+    if (idempotencyKey) statements.push(env.DB.prepare('INSERT INTO idempotency_keys (user_id, operation, key, response_status, response_body, created_at) VALUES (?1, \'document_upload\', ?2, 201, ?3, ?4)').bind(principal.userId, idempotencyKey, JSON.stringify(response), now))
+    await env.DB.batch(statements)
+    return response
+  } catch (error) {
+    const message = error instanceof PdfExtractionError || error instanceof DocumentProcessingError ? error.message : 'Document processing failed.'
+    await env.DB.prepare('UPDATE documents SET processing_status = \'failed\', processing_error = ?1 WHERE id = ?2').bind(message.slice(0, 500), documentId).run()
+    if (error instanceof PdfExtractionError || error instanceof DocumentProcessingError) throw error
+    throw new DocumentProcessingError('PROCESSING_FAILED', 'Document processing failed.', 500)
+  }
+}
+
+export function documentError(error: unknown): { code: string; message: string; status: number } {
+  if (error instanceof PdfExtractionError) return { code: error.code, message: error.message, status: 400 }
+  if (error instanceof DocumentProcessingError) return { code: error.code, message: error.message, status: error.status }
+  if (error instanceof GeminiError) return { code: error.code, message: 'Document AI processing failed.', status: 502 }
+  return { code: 'DOCUMENT_PROCESSING_FAILED', message: 'Document processing failed.', status: 500 }
+}

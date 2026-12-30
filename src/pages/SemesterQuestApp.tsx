@@ -27,6 +27,8 @@ export function SemesterQuestApp() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [recentConversations, setRecentConversations] = useState<string[]>([])
   const [setupOpen, setSetupOpen] = useState(false)
+  const [uploadingMaterial, setUploadingMaterial] = useState(false)
+  const [uploadError, setUploadError] = useState('')
   const [uploadedMaterial, setUploadedMaterial] = useState('')
   const [detectedChapters, setDetectedChapters] = useState<string[]>([])
   const [squadText, setSquadText] = useState('')
@@ -65,21 +67,50 @@ export function SemesterQuestApp() {
   const milestone = (id: string, stage: 'recall' | 'teach_back' | 'application' | 'prove_it') => setIslands((prev) => prev.map((island) => ({ ...island, chapters: island.chapters.map((chapter) => chapter.id === id ? advanceChapterMilestone(chapter, stage) : chapter) })))
   const nav = (target: Page) => { setChapterId(null); setPage(target); if (target === 'home') moveCamera({ kind: 'archipelago' }) }
   const handleMaterialUpload = (file: File) => {
-    setUploadedMaterial(file.name)
-    if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-      const isMicroeconomicsBook = /microeconomics|satya|chakravarthy/i.test(file.name)
-      setDetectedChapters(isMicroeconomicsBook
-        ? Array.from({ length: 21 }, (_, index) => `Chapter ${index + 1} · syllabus record pending Gemini confirmation`)
-        : ['Secure Gemini document analysis pending backend connection — no chapter count has been guessed.'])
+    setUploadError('')
+    setDetectedChapters([])
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setUploadError('Only PDF files are supported for this release.')
+      setUploadedMaterial('')
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      const text = String(reader.result ?? '')
-      const headings = text.split(/\r?\n/).map((line) => line.replace(/^\s*(chapter|unit|module)?\s*([0-9]{1,2})?[:.)-]?\s*/i, '').trim()).filter((line) => line.length > 4 && line.length < 120 && /chapter|unit|module|^[0-9]{1,2}[.)]/i.test(line)).slice(0, 80)
-      setDetectedChapters(headings.length ? headings : ['Secure Gemini analysis will extract the complete syllabus before island creation.'])
+    setUploadedMaterial(file.name)
+  }
+  const uploadMaterial = async () => {
+    const input = document.querySelector<HTMLInputElement>('#semester-quest-upload')
+    const file = input?.files?.[0]
+    if (!file || uploadingMaterial) return
+    setUploadingMaterial(true)
+    setUploadError('')
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      form.append('semester', semester)
+      form.append('courseName', file.name.replace(/\.pdf$/i, ''))
+      const backendOrigin = import.meta.env.VITE_GEMINI_BACKEND_URL?.replace(/\/$/, '') ?? ''
+      const response = await fetch(`${backendOrigin}/api/documents/upload`, {
+        method: 'POST', credentials: 'include', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: form,
+      })
+      const body = await response.json() as { chapters?: Array<{ id: string; title: string; summary: string; order: number }>; error?: { message?: string } }
+      if (!response.ok) throw new Error(body.error?.message || `Upload failed (${response.status})`)
+      const chapters = body.chapters ?? []
+      const generated: ChapterBuilding[] = chapters.map((chapter, index) => ({
+        id: chapter.id, subjectId, name: chapter.title, shortCode: `G${String(index + 1).padStart(2, '0')}`,
+        topicSummary: chapter.summary, state: 'dashed_ghost', stage: 0,
+        architecture: (['library', 'laboratory', 'research_center', 'spire_tower', 'modern_glass'] as const)[index % 5],
+        localPosition: [((index % 5) - 2) * 2.4, 0, Math.floor(index / 5) * 2.4], rotationY: 0,
+        recallScore: null, explanationScore: null, applicationScore: null, lastAssessed: 'Not yet assessed',
+        nextReassessment: 'After first learning session', attentionReason: 'Newly imported chapter', repeatedMistakes: [],
+        recommendedActivity: 'Start with source-free recall.', revisionPriority: 0, needsRevision: false,
+        learningPrompt: { recallPrompt: `What do you already know about ${chapter.title}?`, recallHint: 'Begin without looking at the source.', teachBackPrompt: `Explain ${chapter.title} in your own words.`, applicationPrompt: `Apply the main idea from ${chapter.title} to a new example.`, expectedKeywords: [] },
+      }))
+      setIslands((previous) => previous.map((island) => island.id === subjectId ? { ...island, chapters: [...island.chapters, ...generated] } : island))
+      setDetectedChapters(generated.map((chapter) => chapter.name))
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'The PDF could not be processed.')
+    } finally {
+      setUploadingMaterial(false)
     }
-    reader.readAsText(file)
   }
 
   return <main className={`sq-app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`} id="main-content">
@@ -139,7 +170,7 @@ export function SemesterQuestApp() {
     </div>
     </Suspense>
     </div>
-    {setupOpen && <section className="setup-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="setup-title"><div className="setup-modal"><button className="setup-close" onClick={() => setSetupOpen(false)} aria-label="Close setup"><X size={18}/></button><p className="eyebrow">NEW ISLAND / SUBJECT</p><h2 id="setup-title">Turn a book into a learning island.</h2><p className="setup-copy">Upload a PDF or text export. The secure Gemini adapter can extract the complete syllabus; review every detected chapter before creating buildings.</p><label className="upload-drop"><FilePlus2 size={20}/><span>{uploadedMaterial || 'Choose study material'}</span><input type="file" accept=".pdf,.txt,.md,.csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) handleMaterialUpload(file) }}/></label>{detectedChapters.length > 0 && <div className="detected-chapters"><b>{detectedChapters.length} detected chapter records</b>{detectedChapters.map((chapter, index) => <label key={`${chapter}-${index}`}><input type="checkbox" defaultChecked/> <span>{index + 1}. {chapter}</span></label>)}</div>}<div className="setup-actions"><button className="secondary-action" onClick={() => setSetupOpen(false)}>Cancel</button><button className="primary-action" disabled={!uploadedMaterial} onClick={() => setSetupOpen(false)}>Review syllabus <ArrowRight size={14}/></button></div></div></section>}
+    {setupOpen && <section className="setup-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="setup-title"><div className="setup-modal"><button className="setup-close" onClick={() => setSetupOpen(false)} aria-label="Close setup"><X size={18}/></button><p className="eyebrow">NEW ISLAND / SUBJECT</p><h2 id="setup-title">Turn a book into a learning island.</h2><p className="setup-copy">Upload a PDF. The private Worker stores it, extracts readable pages, and asks Gemini to identify chapters from the actual content.</p><label className="upload-drop"><FilePlus2 size={20}/><span>{uploadedMaterial || 'Choose a PDF study material'}</span><input id="semester-quest-upload" type="file" accept="application/pdf,.pdf" onChange={(event) => { const file = event.target.files?.[0]; if (file) handleMaterialUpload(file) }}/></label>{uploadError && <p role="alert" className="setup-copy">{uploadError}</p>}{detectedChapters.length > 0 && <div className="detected-chapters"><b>{detectedChapters.length} generated chapter records</b>{detectedChapters.map((chapter, index) => <label key={`${chapter}-${index}`}><input type="checkbox" checked readOnly/> <span>{index + 1}. {chapter}</span></label>)}</div>}<div className="setup-actions"><button className="secondary-action" onClick={() => setSetupOpen(false)}>Cancel</button><button className="primary-action" disabled={!uploadedMaterial || uploadingMaterial} onClick={uploadMaterial}>{uploadingMaterial ? 'Processing…' : 'Create buildings'} <ArrowRight size={14}/></button></div></div></section>}
     <footer className="sq-footer"><span>Semester Quest</span><span>Evidence before elevation.</span><button onClick={()=>nav('settings')}><Settings size={14}/> Preferences</button></footer>
     </div>
     {selected && <ChapterLearningWorkspace key={`${selected.chapter.id}-${chapterMode}`} chapter={selected.chapter} island={selected.island} mode={chapterMode} onClose={()=>{setChapterId(null);moveCamera(page==='home'&&!isCompact?{kind:'archipelago'}:{kind:'island',subjectId:selected.island.id})}} onMilestoneCompleted={milestone}/>}

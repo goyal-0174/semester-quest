@@ -19,9 +19,11 @@ import {
   type SessionRow,
 } from './security'
 import { getLearningSession, handleLearning, learningError } from './learning'
+import { documentError, handleDocumentUpload } from './documents'
 
 export interface Env {
   DB: D1Database
+  DOCUMENTS_BUCKET: R2Bucket
   GEMINI_API_KEY?: string
   FRONTEND_ORIGIN?: string
   ENVIRONMENT?: string
@@ -41,7 +43,7 @@ function json<T>(body: T, init: ResponseInit = {}, id = requestId()): Response {
 }
 
 function errorResponse(
-  code: 'BAD_REQUEST' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'INTERNAL_ERROR',
+  code: string,
   message: string,
   status: number,
   id: string,
@@ -172,6 +174,12 @@ export default {
         return withCors(json(await handleLearning(body, env, principal, request.headers.get('Idempotency-Key') ?? undefined), { status: 200 }, id), request, env)
       }
 
+      if (request.method === 'POST' && url.pathname === '/api/documents/upload') {
+        const principal = await currentPrincipal(request, env)
+        if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
+        return withCors(json(await handleDocumentUpload(request, env, principal, request.headers.get('Idempotency-Key') ?? undefined), { status: 201 }, id), request, env)
+      }
+
       if (request.method === 'GET' && url.pathname === '/api/learning/session') {
         const principal = await currentPrincipal(request, env)
         if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
@@ -185,10 +193,12 @@ export default {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unexpected server error'
       const learningFailure = learningError(error)
+      const documentFailure = documentError(error)
+      const isDocumentError = /PDF|document|course|chapter|R2|FILE_REQUIRED|processing|Gemini chapter/i.test(message) || (error instanceof Error && error.name === 'PdfExtractionError')
       const isLearningError = /operation is invalid|stage is invalid|context is required|message is required|attempt is required|chapterId|sessionId|mode is invalid|selectedSources|previousAttempts|learningHistory|Chapter not found|Learning service/i.test(message) || (error instanceof Error && error.name === 'GeminiError')
-      const code = isLearningError ? learningFailure.code : (/Content-Type|displayName|JSON/i.test(message) ? 'BAD_REQUEST' : 'INTERNAL_ERROR')
-      const status = isLearningError ? learningFailure.status : (code === 'BAD_REQUEST' ? 400 : 500)
-      const publicMessage = isLearningError ? learningFailure.message : (code === 'BAD_REQUEST' ? message : 'Request could not be completed')
+      const code = isDocumentError ? documentFailure.code : isLearningError ? learningFailure.code : (/Content-Type|displayName|JSON/i.test(message) ? 'BAD_REQUEST' : 'INTERNAL_ERROR')
+      const status = isDocumentError ? documentFailure.status : isLearningError ? learningFailure.status : (code === 'BAD_REQUEST' ? 400 : 500)
+      const publicMessage = isDocumentError ? documentFailure.message : isLearningError ? learningFailure.message : (code === 'BAD_REQUEST' ? message : 'Request could not be completed')
       return withCors(errorResponse(code, publicMessage, status, id), request, env)
     }
   },
