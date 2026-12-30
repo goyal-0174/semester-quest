@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, Compass, Eye, FilePlus2, Menu, PanelLeftClose, PanelLeftOpen, Send, Settings, Users, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, Compass, Eye, FilePlus2, Menu, PanelLeftClose, PanelLeftOpen, Pencil, Send, Settings, Sparkles, Trash2, Users, X } from 'lucide-react'
 import { ChapterLearningWorkspace } from '@/components/hud/ChapterLearningWorkspace'
 import { INITIAL_SUBJECT_ISLANDS, advanceChapterMilestone, hasDemonstratedEvidence } from '@/data/archipelagoData'
 import { authenticatedFetch, ensureAuthenticated } from '@/services/auth'
 import { uploadDocument, type UploadResult, type UploadStage } from '@/services/documentUpload'
-import { cleanCourseName, mergeCatalogCourses, type CatalogCourse } from '@/services/courseCatalog'
-import type { CameraFocusTarget, ChapterBuilding, SubjectId } from '@/types/archipelago'
+import { cleanCourseName, islandName, mergeCatalogCourses, type CatalogCourse } from '@/services/courseCatalog'
+import { deleteCourse, renameCourse } from '@/services/courseManagement'
+import type { CameraFocusTarget, ChapterBuilding, SubjectId, SubjectIsland } from '@/types/archipelago'
 
 type Page = 'home' | 'subject' | 'insights' | 'squad' | 'settings'
 const ArchipelagoCanvas = lazy(() => import('@/components/scene/ArchipelagoCanvas').then((module) => ({ default: module.ArchipelagoCanvas })))
@@ -19,6 +20,8 @@ const states = {
 
 const ACTIVE_SUBJECT_KEY = 'semester-quest.active-subject'
 const ACTIVE_CHAPTER_KEY = 'semester-quest.active-chapter'
+// Built-in prototype islands are not database courses and cannot be renamed or deleted.
+const BUILT_IN_SUBJECT_IDS = new Set<SubjectId>(['econometrics', 'microeconomics', 'macroeconomics', 'mathematics'])
 
 function readStored(key: string): string | null {
   try { return window.localStorage.getItem(key) } catch { return null }
@@ -65,6 +68,10 @@ export function SemesterQuestApp() {
   const [cueEnabled, setCueEnabled] = useState(true)
   const [profileName, setProfileName] = useState('Vani Goyal')
   const [semester, setSemester] = useState('Fall 2026')
+  const [courseAction, setCourseAction] = useState<{ kind: 'rename' | 'delete'; courseId: string } | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [courseBusy, setCourseBusy] = useState(false)
+  const [courseError, setCourseError] = useState('')
   const all = useMemo(() => islands.flatMap((island) => island.chapters.map((chapter) => ({ island, chapter }))), [islands])
   const worldIslands = islands
   const activeSubject = islands.find((island) => island.id === subjectId) ?? islands[0]
@@ -183,6 +190,53 @@ export function SemesterQuestApp() {
       // The learning response remains saved; a later refresh restores the catalog.
     })
   }
+  const startRename = (island: SubjectIsland) => {
+    setCourseAction({ kind: 'rename', courseId: island.id })
+    setRenameDraft(shortName(island.name))
+    setCourseError('')
+  }
+  const submitRename = async () => {
+    if (!courseAction || courseBusy) return
+    const name = renameDraft.replace(/\s+/g, ' ').trim()
+    if (!name) { setCourseError('Enter a course name first.'); return }
+    setCourseBusy(true)
+    setCourseError('')
+    try {
+      const saved = await renameCourse(courseAction.courseId, name)
+      setIslands((previous) => previous.map((island) => island.id === saved.courseId ? { ...island, name: islandName(saved.name) } : island))
+      setCourseAction(null)
+      setRenameDraft('')
+    } catch (error) {
+      setCourseError(error instanceof Error ? error.message : 'The course could not be renamed.')
+    } finally { setCourseBusy(false) }
+  }
+  const confirmDelete = async () => {
+    if (!courseAction || courseBusy) return
+    const id = courseAction.courseId
+    setCourseBusy(true)
+    setCourseError('')
+    try {
+      await deleteCourse(id)
+      const deletedChapterIds = new Set(islands.find((island) => island.id === id)?.chapters.map((chapter) => chapter.id) ?? [])
+      const remaining = islands.filter((island) => island.id !== id)
+      setIslands(remaining)
+      setRecentConversations((items) => items.filter((item) => !deletedChapterIds.has(item)))
+      setChapterId(null)
+      if (subjectId === id) {
+        const next = remaining[0]
+        if (next) {
+          setSubjectId(next.id)
+          writeStored(ACTIVE_SUBJECT_KEY, next.id)
+        }
+        writeStored(ACTIVE_CHAPTER_KEY, null)
+        setPage('home')
+        moveCamera({ kind: 'archipelago' })
+      }
+      setCourseAction(null)
+    } catch (error) {
+      setCourseError(error instanceof Error ? error.message : 'The course could not be deleted.')
+    } finally { setCourseBusy(false) }
+  }
 
   return <main className={`sq-app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`} id="main-content">
     <aside className="sq-sidebar" aria-label="Semester Quest sidebar">
@@ -196,7 +250,7 @@ export function SemesterQuestApp() {
     {!sidebarOpen && <button className="sidebar-open-button" onClick={() => setSidebarOpen(true)} aria-label="Open sidebar"><PanelLeftOpen size={18}/></button>}
     <div className="sq-main-column">
     <div className="sq-main-shell">
-    <header className="sq-header"><button className="brand header-brand" onClick={() => nav('home')}><span className="brand-mark"><svg viewBox="0 0 42 36" aria-hidden="true"><path d="M4 31V20A16 16 0 0 1 36 20V31"/><path d="M11 31V21A9 9 0 0 1 29 21V31"/><path d="M18 31V23A2 2 0 0 1 22 23V31"/></svg></span><span>Semester <b>Quest</b></span></button><nav className="main-nav" aria-label="Main navigation">{([['home','Home'],['insights','Insights'],['settings','Settings']] as [Page,string][]).map(([id,label]) => <button key={id} className={page === id ? 'active' : ''} onClick={() => nav(id)}>{label}</button>)}</nav><button className="profile-chip" onClick={() => nav('settings')} aria-label="Profile and settings">VG</button><button className="mobile-menu" onClick={() => nav(page === 'home' ? 'insights' : 'home')} aria-label="Navigate">{page === 'home' ? <Menu/> : <ArrowLeft/>}</button></header>
+    <header className="sq-header"><button className="brand header-brand" onClick={() => nav('home')}><span className="brand-mark"><svg viewBox="0 0 42 36" aria-hidden="true"><path d="M4 31V20A16 16 0 0 1 36 20V31"/><path d="M11 31V21A9 9 0 0 1 29 21V31"/><path d="M18 31V23A2 2 0 0 1 22 23V31"/></svg></span><span>Semester <b>Quest</b></span></button><nav className="main-nav" aria-label="Main navigation">{([['home','Home'],['insights','Insights'],['settings','Settings']] as [Page,string][]).map(([id,label]) => <button key={id} className={page === id ? 'active' : ''} onClick={() => nav(id)}>{label}</button>)}</nav><span className="gemini-badge" title="Real Gemini requests run on the server and are shown in the learning workspace."><Sparkles size={13}/> Powered by Gemini</span><button className="profile-chip" onClick={() => nav('settings')} aria-label="Profile and settings">VG</button><button className="mobile-menu" onClick={() => nav(page === 'home' ? 'insights' : 'home')} aria-label="Navigate">{page === 'home' ? <Menu/> : <ArrowLeft/>}</button></header>
     <Suspense fallback={<div className="world-loading" role="status"><Compass size={18}/> Preparing your learning world…</div>}>
     <div className="page-wrap">
     {page === 'home' && <>
@@ -231,6 +285,20 @@ export function SemesterQuestApp() {
     {page === 'subject' && <>
       <button className="back-link" onClick={() => nav('home')}><ArrowLeft size={15}/> Return to the full semester</button>
       <section className="subject-world-heading"><div><p className="eyebrow">SUBJECT OBSERVATORY · {activeSubject.semesterLabel}</p><h1>{shortName(activeSubject.name)}</h1><p className="lead">{activeSubject.discipline}. Select any labelled building to practise that chapter.</p></div><div className="subject-metrics"><span><b>{activeSubject.chapters.length}</b> Chapters</span><span><b>{activeSubject.chapters.filter(c=>c.state==='solid').length}</b> Solid</span><span><b>{activeSubject.chapters.filter(c=>c.state==='fading').length}</b> To revisit</span></div></section>
+      {!BUILT_IN_SUBJECT_IDS.has(activeSubject.id) && <section className="course-management-bar" aria-label="Course management">
+        {courseError && !courseAction && <p role="alert" className="course-error">{courseError}</p>}
+        {courseAction?.kind === 'rename' && courseAction.courseId === activeSubject.id ? <form className="course-rename-form" onSubmit={(event) => { event.preventDefault(); void submitRename() }}>
+          <label htmlFor="sq-rename-course">Island name</label>
+          <input id="sq-rename-course" value={renameDraft} maxLength={160} disabled={courseBusy} onChange={(event) => setRenameDraft(event.target.value)} />
+          <button type="submit" className="primary-action" disabled={courseBusy || !renameDraft.trim()}>{courseBusy ? 'Saving…' : 'Save name'}</button>
+          <button type="button" className="secondary-action" disabled={courseBusy} onClick={() => { setCourseAction(null); setCourseError('') }}>Cancel</button>
+          {courseError && <p role="alert" className="course-error">{courseError}</p>}
+        </form> : courseAction?.kind === 'delete' && courseAction.courseId === activeSubject.id ? <div className="course-delete-confirm" role="alertdialog" aria-label="Confirm island deletion">
+          <p><b>Delete “{shortName(activeSubject.name)}” and its {activeSubject.chapters.length} chapter{activeSubject.chapters.length === 1 ? '' : 's'}?</b> This removes its buildings, learning sessions, saved evaluations and revision flags. Other islands are not changed. This cannot be undone.</p>
+          {courseError && <p role="alert" className="course-error">{courseError}</p>}
+          <div><button type="button" className="danger-action" disabled={courseBusy} onClick={() => void confirmDelete()}>{courseBusy ? 'Deleting…' : 'Confirm delete'}</button><button type="button" className="secondary-action" disabled={courseBusy} onClick={() => { setCourseAction(null); setCourseError('') }}>Keep island</button></div>
+        </div> : <div className="course-management-actions"><span>Uploaded course · saved in your private workspace</span><button type="button" onClick={() => startRename(activeSubject)}><Pencil size={14}/> Rename island</button><button type="button" onClick={() => { setCourseAction({ kind: 'delete', courseId: activeSubject.id }); setCourseError('') }}><Trash2 size={14}/> Delete island</button></div>}
+      </section>}
       <section className="subject-world-frame" aria-label={`${shortName(activeSubject.name)} interactive island`}><ArchipelagoCanvas islands={[activeSubject]} focusTarget={focusTarget.kind === 'archipelago' ? { kind: 'island', subjectId: activeSubject.id } : focusTarget} focusNonce={focusNonce} selectedBuildingId={chapterId} selectedObservatoryIslandId={focusTarget.kind === 'observatory' ? focusTarget.subjectId : null} spotlightOverrides={{}} stateFilter="all" motionPaused={motionPaused} onSelectIsland={openSubject} onSelectBuilding={(_, id) => { const chapter = activeSubject.chapters.find((entry) => entry.id === id); if (chapter) openChapter(chapter) }} onSelectObservatory={openObservatory} onBackgroundClick={() => {}} /></section>
       <section className="subject-observatory-row" id="observatory"><div className="observatory-title"><span className="observatory-symbol"><Eye/></span><div><p className="eyebrow">OBSERVATORY SPOTLIGHT</p><h2>What needs attention</h2><p>The telescope tracks the highest-priority chapter with demonstrated evidence.</p></div></div><div className="subject-observatory-stats"><span><b>{activeSubject.chapters.filter(c=>c.state==='fading').length}</b><small>Fading</small></span><span><b>{Math.round(activeSubject.chapters.reduce((sum,c)=>sum+(c.recallScore??0),0)/(activeSubject.chapters.filter(c=>c.recallScore!==null).length||1))}%</b><small>Mean recall</small></span><button className="text-action" onClick={() => nav('insights')}>Cross-course insights <ArrowRight size={14}/></button></div></section>
       <section className="chapter-directory"><div className="atlas-heading"><div><p className="eyebrow">CHAPTER DIRECTORY</p><h2>Choose a chapter to work on.</h2></div></div><div className="chapter-directory-list">{activeSubject.chapters.map((chapter)=><button key={chapter.id} onClick={()=>openChapter(chapter)}><i className={states[chapter.state].color}/><span><small>{chapter.shortCode}</small><b>{chapter.name}</b></span><em>{states[chapter.state].text}</em><ArrowRight size={15}/></button>)}</div></section>
@@ -250,10 +318,10 @@ export function SemesterQuestApp() {
         <label className="upload-drop"><FilePlus2 size={20}/><span>{uploadedMaterial || 'Choose a PDF study material'}</span>
           <input id="semester-quest-upload" type="file" accept="application/pdf,.pdf" disabled={uploadingMaterial} onChange={(event) => { const file = event.target.files?.[0]; if (file) handleMaterialUpload(file) }}/>
         </label>
-        {uploadingMaterial && <p role="status" className="setup-copy">{uploadStage || 'Uploading, extracting pages and generating chapters with Gemini…'}</p>}
+        {uploadingMaterial && <p role="status" className="setup-copy setup-gemini-status"><Sparkles size={14} className="animate-pulse"/> {uploadStage || 'Gemini is generating chapters from the extracted pages…'}</p>}
         {uploadError && <p role="alert" className="setup-copy">{uploadError}</p>}
         {uploadPreview && <div className="detected-chapters">
-          <b>Upload and generation saved · {uploadPreview.chapters.length} chapter records</b>
+          <b>Gemini analysed this PDF · upload and generation saved · {uploadPreview.chapters.length} chapter records</b>
           {uploadPreview.chapters.map((chapter, index) => <label key={chapter.id}><input type="checkbox" checked readOnly/> <span>{index + 1}. {chapter.title}</span></label>)}
           <p className="setup-copy">Create buildings to show these saved chapters on the Semester Map.</p>
         </div>}

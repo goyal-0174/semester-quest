@@ -23,6 +23,7 @@ import { getLearningSession, handleLearning, learningError } from './learning'
 import { analyzeMaterial, deleteDocument, documentError, DocumentProcessingError, getDocumentFile, getUploadStatus, handleDocumentUpload } from './documents'
 import { PdfExtractionError } from './pdf/extractor'
 import { getCatalog } from './catalog'
+import { CourseManagementError, courseError, deleteCourse, renameCourse } from './courseManagement'
 
 export interface Env {
   DB: D1Database
@@ -63,7 +64,7 @@ function corsHeaders(request: Request, env: Env): Headers {
     headers.set('Vary', 'Origin')
   }
   headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key')
-  headers.set('Access-Control-Allow-Methods', 'DELETE, GET, POST, OPTIONS')
+  headers.set('Access-Control-Allow-Methods', 'DELETE, GET, PATCH, POST, OPTIONS')
   headers.set('Access-Control-Expose-Headers', 'X-Request-Id')
   return headers
 }
@@ -237,6 +238,17 @@ export default {
         return withCors(json(await deleteDocument(env, principal, documentMatch[1]), { status: 200 }, id), request, env)
       }
 
+      const courseMatch = url.pathname.match(/^\/api\/courses\/([^/]+)$/)
+      if ((request.method === 'PATCH' || request.method === 'DELETE') && courseMatch) {
+        const principal = await currentPrincipal(request, env)
+        if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
+        if (request.method === 'PATCH') {
+          const body = await parseJson<unknown>(request)
+          return withCors(json(await renameCourse(env, principal, decodeURIComponent(courseMatch[1]), body), { status: 200 }, id), request, env)
+        }
+        return withCors(json(await deleteCourse(env, principal, decodeURIComponent(courseMatch[1])), { status: 200 }, id), request, env)
+      }
+
       if (request.method === 'GET' && url.pathname === '/api/learning/session') {
         const principal = await currentPrincipal(request, env)
         if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
@@ -249,6 +261,8 @@ export default {
       return withCors(errorResponse('NOT_FOUND', 'Route not found', 404, id), request, env)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unexpected server error'
+      const isCourseError = error instanceof CourseManagementError
+      const courseFailure = courseError(error)
       const learningFailure = learningError(error)
       const documentFailure = documentError(error)
       const isDocumentError = error instanceof DocumentProcessingError || error instanceof PdfExtractionError || (error instanceof Error && error.name === 'PdfExtractionError')
@@ -256,9 +270,9 @@ export default {
       // errors such as "Chapter not found" contain the word "chapter" and used
       // to be misreported as document processing failures (HTTP 500).
       const isLearningError = !isDocumentError && (/operation is invalid|stage is invalid|context is required|message is required|attempt is required|chapterId|sessionId|mode is invalid|selectedSources|previousAttempts|learningHistory|Chapter not found|Learning session not found|Learning service/i.test(message) || (error instanceof Error && error.name === 'GeminiError'))
-      const code = isDocumentError ? documentFailure.code : isLearningError ? learningFailure.code : (/Content-Type|displayName|JSON/i.test(message) ? 'BAD_REQUEST' : 'INTERNAL_ERROR')
-      const status = isDocumentError ? documentFailure.status : isLearningError ? learningFailure.status : (code === 'BAD_REQUEST' ? 400 : 500)
-      const publicMessage = isDocumentError ? documentFailure.message : isLearningError ? learningFailure.message : (code === 'BAD_REQUEST' ? message : 'Request could not be completed')
+      const code = isCourseError ? courseFailure.code : isDocumentError ? documentFailure.code : isLearningError ? learningFailure.code : (/Content-Type|displayName|JSON/i.test(message) ? 'BAD_REQUEST' : 'INTERNAL_ERROR')
+      const status = isCourseError ? courseFailure.status : isDocumentError ? documentFailure.status : isLearningError ? learningFailure.status : (code === 'BAD_REQUEST' ? 400 : 500)
+      const publicMessage = isCourseError ? courseFailure.message : isDocumentError ? documentFailure.message : isLearningError ? learningFailure.message : (code === 'BAD_REQUEST' ? message : 'Request could not be completed')
       console.error(JSON.stringify({ requestId: id, method: request.method, path: new URL(request.url).pathname, status, code }))
       return withCors(errorResponse(code, publicMessage, status, id), request, env)
     }

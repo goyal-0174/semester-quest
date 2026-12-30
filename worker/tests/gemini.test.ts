@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { callGemini, GeminiError } from '../src/gemini'
+import { buildPrompt, callGemini, GeminiError } from '../src/gemini'
 
 const input = {
   operation: 'tutor_response' as const,
@@ -52,4 +52,39 @@ test('rejects malformed structured output', async () => {
 
 test('maps an aborted fetch to a timeout error', async () => {
   await assert.rejects(() => callGemini(input, 'secret', async () => { throw new DOMException('aborted', 'AbortError') }), (error: unknown) => error instanceof GeminiError && error.code === 'TIMEOUT')
+})
+
+test('asks Gemini for a different explanation and a small checkpoint when the learner is stuck', () => {
+  const prompt = buildPrompt({ ...input, operation: 'support_explanation', stage: 'recall', message: 'I am still stuck on this concept.', context: { previousAttempts: ['attempt 1', 'attempt 2'], adaptiveState: { supportAttempts: 1 } } })
+  assert.match(prompt, /DIFFERENT way/)
+  assert.match(prompt, /basic checkpoint question/)
+  assert.match(prompt, /previousAttempts/)
+  assert.match(prompt, /Elasticity measures responsiveness/)
+})
+
+test('keeps nextAction and revision concepts from Gemini structured output', async () => {
+  const structured = {
+    candidates: [{ content: { parts: [{ text: JSON.stringify({
+      text: 'Try the smaller idea first.',
+      strategy: 'numerical example',
+      evaluation: { stage: 'recall', status: 'failed', score: 40, feedback: 'Compare percentage changes.', misconceptions: ['Slope confusion'], evidence: ['Attempt'], confidence: 0.6, nextAction: 'basic_checkpoint', revisionConcepts: ['percentage change'] },
+    }) }] } }],
+  }
+  const result = await callGemini({ ...input, stage: 'recall' }, 'secret', async () => response(structured))
+  assert.equal(result.strategy, 'numerical example')
+  assert.equal(result.evaluation.nextAction, 'basic_checkpoint')
+  assert.deepEqual(result.evaluation.revisionConcepts, ['percentage change'])
+})
+
+test('normalizes a checkpoint pass without a passing score to failed', async () => {
+  const structured = {
+    candidates: [{ content: { parts: [{ text: JSON.stringify({
+      text: 'Not yet.',
+      strategy: '',
+      evaluation: { stage: 'recall', status: 'successful', score: 45, feedback: 'One more try.', misconceptions: [], evidence: [], confidence: 0.6, nextAction: 'continue', revisionConcepts: [] },
+    }) }] } }],
+  }
+  const result = await callGemini({ ...input, operation: 'checkpoint', stage: 'recall', attempt: 'Price goes up.' }, 'secret', async () => response(structured))
+  assert.equal(result.evaluation.status, 'failed')
+  assert.equal(result.evaluation.nextAction, 'revise')
 })

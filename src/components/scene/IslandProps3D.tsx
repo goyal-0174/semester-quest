@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
@@ -42,6 +42,11 @@ interface RockDef {
  */
 export function IslandProps3D({ island, motionPaused }: IslandProps3DProps) {
   const treeRefs = useRef<Array<THREE.Group | null>>([])
+  // Repeated environmental props use GPU instancing to keep draw calls low.
+  const pathStonesRef = useRef<THREE.InstancedMesh>(null)
+  const flowerStemsRef = useRef<THREE.InstancedMesh>(null)
+  const flowerHeadsRef = useRef<THREE.InstancedMesh>(null)
+  const rocksRef = useRef<THREE.InstancedMesh>(null)
 
   const { trees, flowers, rocks, pathSteppingStones } = useMemo(() => {
     const generatedTrees: TreeDef[] = []
@@ -155,6 +160,54 @@ export function IslandProps3D({ island, motionPaused }: IslandProps3DProps) {
     }
   }, [island])
 
+  useLayoutEffect(() => {
+    const dummy = new THREE.Object3D()
+    const stones = pathStonesRef.current
+    if (stones) {
+      stones.count = pathSteppingStones.length
+      pathSteppingStones.forEach((stone, index) => {
+        dummy.position.set(stone.x, stone.y, stone.z)
+        dummy.rotation.set(0, stone.rotY, 0)
+        dummy.scale.set(1, 1, 1)
+        dummy.updateMatrix()
+        stones.setMatrixAt(index, dummy.matrix)
+      })
+      stones.instanceMatrix.needsUpdate = true
+    }
+    const stems = flowerStemsRef.current
+    const heads = flowerHeadsRef.current
+    if (stems && heads) {
+      stems.count = flowers.length
+      heads.count = flowers.length
+      flowers.forEach((flower, index) => {
+        dummy.rotation.set(0, 0, 0)
+        dummy.scale.set(1, 1, 1)
+        dummy.position.set(flower.x, flower.y + 0.06, flower.z)
+        dummy.updateMatrix()
+        stems.setMatrixAt(index, dummy.matrix)
+        dummy.position.set(flower.x + 0.04, flower.y + 0.16, flower.z + 0.03)
+        dummy.updateMatrix()
+        heads.setMatrixAt(index, dummy.matrix)
+        heads.setColorAt(index, new THREE.Color(flower.color))
+      })
+      stems.instanceMatrix.needsUpdate = true
+      heads.instanceMatrix.needsUpdate = true
+      if (heads.instanceColor) heads.instanceColor.needsUpdate = true
+    }
+    const rockMesh = rocksRef.current
+    if (rockMesh) {
+      rockMesh.count = rocks.length
+      rocks.forEach((rock, index) => {
+        dummy.position.set(rock.x, rock.y, rock.z)
+        dummy.rotation.set(0.2, rock.rotY, 0.15)
+        dummy.scale.set(rock.scale * 1.2, rock.scale * 0.85, rock.scale)
+        dummy.updateMatrix()
+        rockMesh.setMatrixAt(index, dummy.matrix)
+      })
+      rockMesh.instanceMatrix.needsUpdate = true
+    }
+  }, [pathSteppingStones, flowers, rocks])
+
   useFrame((state) => {
     if (motionPaused) return
     const t = state.clock.elapsedTime
@@ -170,18 +223,11 @@ export function IslandProps3D({ island, motionPaused }: IslandProps3DProps) {
 
   return (
     <group>
-      {/* Winding cobblestone path discs */}
-      {pathSteppingStones.map((stone, idx) => (
-        <mesh
-          key={`path-${idx}`}
-          position={[stone.x, stone.y, stone.z]}
-          rotation={[0, stone.rotY, 0]}
-          receiveShadow
-        >
-          <cylinderGeometry args={[0.38, 0.44, 0.08, 7]} />
-          <meshStandardMaterial color="#8e938b" roughness={0.92} />
-        </mesh>
-      ))}
+      {/* Winding cobblestone path discs (GPU instanced) */}
+      <instancedMesh ref={pathStonesRef} args={[undefined, undefined, Math.max(1, pathSteppingStones.length)]} receiveShadow frustumCulled={false}>
+        <cylinderGeometry args={[0.38, 0.44, 0.08, 7]} />
+        <meshStandardMaterial color="#8e938b" roughness={0.92} />
+      </instancedMesh>
 
       {/* Wind-swaying sculpted trees */}
       {trees.map((tree, idx) => (
@@ -233,37 +279,21 @@ export function IslandProps3D({ island, motionPaused }: IslandProps3DProps) {
         </group>
       ))}
 
-      {/* Vibrant wildflower clusters */}
-      {flowers.map((fl, idx) => (
-        <group key={`fl-${idx}`} position={[fl.x, fl.y, fl.z]}>
-          <mesh position={[0, 0.06, 0]}>
-            <cylinderGeometry args={[0.025, 0.035, 0.12, 5]} />
-            <meshStandardMaterial color="#536b55" roughness={0.85} />
-          </mesh>
-          <mesh position={[0.04, 0.16, 0.03]}>
-            <sphereGeometry args={[0.045, 6, 5]} />
-            <meshStandardMaterial
-              color={fl.color}
-              roughness={0.5}
-            />
-          </mesh>
-        </group>
-      ))}
+      {/* Vibrant wildflower clusters (GPU instanced, per-instance colour) */}
+      <instancedMesh ref={flowerStemsRef} args={[undefined, undefined, Math.max(1, flowers.length)]} frustumCulled={false}>
+        <cylinderGeometry args={[0.025, 0.035, 0.12, 5]} />
+        <meshStandardMaterial color="#536b55" roughness={0.85} />
+      </instancedMesh>
+      <instancedMesh ref={flowerHeadsRef} args={[undefined, undefined, Math.max(1, flowers.length)]} frustumCulled={false}>
+        <sphereGeometry args={[0.045, 6, 5]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.5} />
+      </instancedMesh>
 
-      {/* Cliff boulders */}
-      {rocks.map((rk, idx) => (
-        <mesh
-          key={`rock-${idx}`}
-          position={[rk.x, rk.y, rk.z]}
-          rotation={[0.2, rk.rotY, 0.15]}
-          scale={[rk.scale * 1.2, rk.scale * 0.85, rk.scale]}
-          castShadow
-          receiveShadow
-        >
-          <dodecahedronGeometry args={[0.75, 0]} />
-          <meshStandardMaterial color={island.theme.cliffLight} roughness={0.92} />
-        </mesh>
-      ))}
+      {/* Cliff boulders (GPU instanced) */}
+      <instancedMesh ref={rocksRef} args={[undefined, undefined, Math.max(1, rocks.length)]} castShadow receiveShadow frustumCulled={false}>
+        <dodecahedronGeometry args={[0.75, 0]} />
+        <meshStandardMaterial color={island.theme.cliffLight} roughness={0.92} />
+      </instancedMesh>
 
 
     </group>

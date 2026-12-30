@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { getCatalog } from '../src/catalog'
@@ -16,7 +16,9 @@ class Statement {
 
 test('retries reuse real D1-shaped records and restore the exact upload', async () => {
   const db = new DatabaseSync(':memory:')
-  db.exec(await readFile('worker/migrations/0001_initial.sql', 'utf8'))
+  for (const migration of (await readdir('worker/migrations')).filter((name) => name.endsWith('.sql')).sort()) {
+    db.exec(await readFile(`worker/migrations/${migration}`, 'utf8'))
+  }
   db.exec("INSERT INTO users VALUES ('u', 'Learner', 'now', 'now')")
   const binding = {
     prepare(sql: string) { return new Statement(db, sql) },

@@ -54,6 +54,14 @@ export interface ChapterBuilding {
   revisionPriority: number
   /** Independent from the six-stage progression; a student can advance elsewhere while this remains true. */
   needsRevision?: boolean
+  /** Completion is tracked separately from mastery. */
+  completionStatus?: 'not_started' | 'in_progress' | 'completed'
+  foundational?: boolean
+  masteryStatus?: 'not_mastered' | 'needs_revision' | 'mastered'
+  supportAttempts?: number
+  checkpointPassed?: boolean
+  nextAction?: 'continue' | 'revise' | 'basic_checkpoint'
+  misconception?: string
   /** Compact audit trail used by the Observatory to detect repeated forgetting. */
   revisionHistory?: Array<{ date: string; reason: string; score?: number }>
   learningPrompt: LearningPromptSample
