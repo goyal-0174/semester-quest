@@ -12,12 +12,13 @@ interface Props {
   onClose: () => void
   mode?: 'practice' | 'prove_it'
   onMilestoneCompleted: (chapterId: string, milestone: LearningStage | 'prove_it') => void
+  onProgressSaved?: () => void
 }
 
 const STAGE_NAME: Record<LearningStage, string> = { recall: 'Recall', teach_back: 'Teach-back', application: 'Application' }
 const stageFromActivity = (activity: string): LearningStage => activity === 'teach_back' || activity === 'application' ? activity : 'recall'
 
-export function ChapterLearningWorkspace({ chapter, island, onClose, onMilestoneCompleted, mode = 'practice' }: Props) {
+export function ChapterLearningWorkspace({ chapter, island, onClose, onMilestoneCompleted, onProgressSaved, mode = 'practice' }: Props) {
   const [stage, setStage] = useState<LearningStage>('recall')
   const [unlocked, setUnlocked] = useState<LearningStage[]>(['recall'])
   const [draft, setDraft] = useState('')
@@ -58,7 +59,7 @@ export function ChapterLearningWorkspace({ chapter, island, onClose, onMilestone
       setAttempts(restoredAttempts)
       setMessages(restored)
       setUnlocked(STAGE_ORDER.slice(0, Math.max(1, Math.min(STAGE_ORDER.length, highest + 1))))
-      if (saved.currentActivity !== 'completed') setStage(stageFromActivity(saved.currentActivity))
+      setStage(saved.currentActivity === 'completed' ? 'application' : stageFromActivity(saved.currentActivity))
     }).catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Saved learning progress could not be loaded.') }).finally(() => { if (active) setLoadingSaved(false) })
     return () => { active = false }
   }, [chapter.id, mode])
@@ -78,6 +79,7 @@ export function ChapterLearningWorkspace({ chapter, island, onClose, onMilestone
       setAssessment(result.evaluation)
       setMessages((current) => [...current, { id: `${result.turnId}-student`, role: 'student', text: response, stage }, { id: `${result.turnId}-assistant`, role: 'assistant', text: result.text, stage, evaluation: result.evaluation }])
       setAttempts((current) => [...current, response])
+      onProgressSaved?.()
       if (result.evaluation.status === 'successful') {
         onMilestoneCompleted(chapter.id, mode === 'prove_it' ? 'prove_it' : stage)
         const nextIndex = STAGE_ORDER.indexOf(stage) + 1

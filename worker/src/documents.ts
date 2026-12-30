@@ -6,7 +6,8 @@ import { createDocumentStorage, storedDocument, type DocumentStorage } from './d
 
 export type DocumentEnv = { DB: D1Database; DOCUMENTS_BUCKET?: R2Bucket; GEMINI_API_KEY?: string }
 
-type ExistingDocument = { id: string; processing_status: string; storage_key: string | null }
+type ExistingDocument = { id: string; processing_status: string; storage_key: string | null; processing_error?: string | null }
+type UploadPointer = { documentId: string; courseId: string; status: string; chapters: unknown[] }
 type CourseRow = { id: string }
 type OutlineChapter = { title: string; summary: string; learningObjective: string; order: number; pageStart: number; pageEnd: number }
 
@@ -40,6 +41,10 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('')
 }
 
+async function stableId(parts: string[]): Promise<string> {
+  return sha256(new TextEncoder().encode(JSON.stringify(parts)))
+}
+
 async function courseForUpload(env: DocumentEnv, principal: SessionPrincipal, form: FormData, now: string): Promise<string> {
   const requested = form.get('courseId')
   if (typeof requested === 'string' && requested.trim()) {
@@ -49,11 +54,12 @@ async function courseForUpload(env: DocumentEnv, principal: SessionPrincipal, fo
   }
   const semesterLabel = typeof form.get('semester') === 'string' ? String(form.get('semester')).trim().slice(0, 120) : 'Fall 2026'
   const courseName = typeof form.get('courseName') === 'string' ? cleanName(String(form.get('courseName'))) : 'Imported course'
+  const label = semesterLabel || 'Fall 2026'
   const semesterId = crypto.randomUUID()
-  const courseId = crypto.randomUUID()
+  const courseId = await stableId(['course', principal.userId, label, courseName])
   await env.DB.batch([
     env.DB.prepare('INSERT INTO semesters (id, user_id, label, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT(user_id, label) DO NOTHING').bind(semesterId, principal.userId, semesterLabel || 'Fall 2026', now),
-    env.DB.prepare('INSERT INTO courses (id, semester_id, name, description, created_at, updated_at) SELECT ?1, semesters.id, ?2, ?3, ?4, ?4 FROM semesters WHERE semesters.user_id = ?5 AND semesters.label = ?6').bind(courseId, courseName, 'Imported from a private PDF document.', now, principal.userId, semesterLabel || 'Fall 2026'),
+    env.DB.prepare('INSERT OR IGNORE INTO courses (id, semester_id, name, description, created_at, updated_at) SELECT ?1, semesters.id, ?2, ?3, ?4, ?4 FROM semesters WHERE semesters.user_id = ?5 AND semesters.label = ?6').bind(courseId, courseName, 'Imported from a private PDF document.', now, principal.userId, label),
   ])
   const row = await env.DB.prepare('SELECT courses.id FROM courses JOIN semesters ON semesters.id = courses.semester_id WHERE courses.id = ?1 AND semesters.user_id = ?2').bind(courseId, principal.userId).first<CourseRow>()
   if (!row) throw new DocumentProcessingError('COURSE_CREATE_FAILED', 'The course could not be created.', 500)
@@ -119,20 +125,42 @@ function chapterForPage(chapters: OutlineChapter[], page: number): OutlineChapte
 }
 
 async function existingResponse(env: DocumentEnv, courseId: string, hash: string, storage: DocumentStorage) {
-  const existing = await env.DB.prepare('SELECT id, processing_status, storage_key FROM documents WHERE course_id = ?1 AND file_hash = ?2').bind(courseId, hash).first<ExistingDocument>()
+  const existing = await env.DB.prepare('SELECT id, processing_status, storage_key, processing_error FROM documents WHERE course_id = ?1 AND file_hash = ?2').bind(courseId, hash).first<ExistingDocument>()
   if (!existing) return null
   const stored = existing.storage_key ? storedDocument(storage, existing.storage_key) : { mode: 'extracted_only' as const, storageKey: null, originalRetained: false }
-  if (existing.processing_status !== 'ready') return { documentId: existing.id, courseId, status: existing.processing_status, chapters: [], storage: stored.mode, originalRetained: stored.originalRetained }
+  if (existing.processing_status !== 'ready') return { documentId: existing.id, courseId, status: existing.processing_status, chapters: [], processingError: existing.processing_error ?? null, storage: stored.mode, originalRetained: stored.originalRetained }
   const chapters = await env.DB.prepare('SELECT id, title, summary, learning_objective, order_index FROM chapters WHERE document_id = ?1 ORDER BY order_index ASC').bind(existing.id).all<{ id: string; title: string; summary: string; learning_objective: string; order_index: number }>()
   return { documentId: existing.id, courseId, status: 'ready', chapters: chapters.results.map((chapter) => ({ id: chapter.id, title: chapter.title, summary: chapter.summary, learningObjective: chapter.learning_objective, order: chapter.order_index })), storage: stored.mode, originalRetained: stored.originalRetained }
+}
+
+async function rememberUpload(env: DocumentEnv, principal: SessionPrincipal, key: string | undefined, pointer: UploadPointer, now: string) {
+  if (!key) return
+  await env.DB.prepare(`INSERT OR IGNORE INTO idempotency_keys
+    (user_id, operation, key, response_status, response_body, created_at)
+    VALUES (?1, 'document_upload', ?2, 202, ?3, ?4)`)
+    .bind(principal.userId, key, JSON.stringify(pointer), now).run()
+}
+
+export async function getUploadStatus(env: DocumentEnv, principal: SessionPrincipal, key: string) {
+  const entry = await env.DB.prepare(`SELECT response_body FROM idempotency_keys
+    WHERE user_id = ?1 AND operation = 'document_upload' AND key = ?2`)
+    .bind(principal.userId, key).first<{ response_body: string | null }>()
+  if (!entry?.response_body) return null
+  const pointer = JSON.parse(entry.response_body) as UploadPointer
+  const document = await env.DB.prepare(`SELECT documents.id, documents.course_id, documents.file_hash
+    FROM documents JOIN courses ON courses.id = documents.course_id
+    JOIN semesters ON semesters.id = courses.semester_id
+    WHERE documents.id = ?1 AND semesters.user_id = ?2`)
+    .bind(pointer.documentId, principal.userId).first<{ id: string; course_id: string; file_hash: string }>()
+  if (!document) return null
+  return existingResponse(env, document.course_id, document.file_hash, createDocumentStorage(env.DOCUMENTS_BUCKET))
 }
 
 export async function handleDocumentUpload(request: Request, env: DocumentEnv, principal: SessionPrincipal, idempotencyKey?: string) {
   const storage = createDocumentStorage(env.DOCUMENTS_BUCKET)
   if (idempotencyKey) {
-    const replay = await env.DB.prepare('SELECT response_body FROM idempotency_keys WHERE user_id = ?1 AND operation = \'document_upload\' AND key = ?2')
-      .bind(principal.userId, idempotencyKey).first<{ response_body: string | null }>()
-    if (replay?.response_body) return JSON.parse(replay.response_body) as { documentId: string; courseId: string; status: string; chapters: unknown[] }
+    const replay = await getUploadStatus(env, principal, idempotencyKey)
+    if (replay && replay.status !== 'failed') return replay
   }
   const form = await request.formData()
   const file = form.get('file')
@@ -142,15 +170,53 @@ export async function handleDocumentUpload(request: Request, env: DocumentEnv, p
   const bytes = new Uint8Array(await file.arrayBuffer())
   const hash = await sha256(bytes)
   const now = new Date().toISOString()
-  const courseId = await courseForUpload(env, principal, form, now)
+  // Older uploads created a new course on every attempt. Prefer an existing
+  // matching document in this learner's semester, including completed imports.
+  const requestedCourse = form.get('courseId')
+  const semester = String(form.get('semester') || 'Fall 2026').trim().slice(0, 120) || 'Fall 2026'
+  const name = cleanName(typeof form.get('courseName') === 'string' ? String(form.get('courseName')) : 'Imported course')
+  const prior = !requestedCourse ? await env.DB.prepare(`SELECT documents.course_id FROM documents
+    JOIN courses ON courses.id = documents.course_id JOIN semesters ON semesters.id = courses.semester_id
+    WHERE semesters.user_id = ?1 AND semesters.label = ?2 AND courses.name = ?3 AND documents.file_hash = ?4
+    ORDER BY CASE documents.processing_status WHEN 'ready' THEN 0 WHEN 'processing' THEN 1 ELSE 2 END, documents.created_at DESC LIMIT 1`)
+    .bind(principal.userId, semester, name, hash).first<{ course_id: string }>() : null
+  const courseId = prior?.course_id ?? await courseForUpload(env, principal, form, now)
   const duplicate = await existingResponse(env, courseId, hash, storage)
-  if (duplicate) return duplicate
-  const documentId = crypto.randomUUID()
+  if (duplicate && duplicate.status !== 'failed' && duplicate.status !== 'processing') {
+    await rememberUpload(env, principal, idempotencyKey, duplicate, now)
+    return duplicate
+  }
+  let documentId = duplicate?.documentId ?? crypto.randomUUID()
   const storageKey = `users/${principal.userId}/documents/${documentId}.pdf`
   const stored = storedDocument(storage, storageKey)
-  await storage.put(storageKey, bytes, file.name, principal.userId, documentId)
-  await env.DB.prepare('INSERT INTO documents (id, course_id, original_filename, mime_type, storage_key, file_hash, processing_status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(documentId, courseId, file.name.slice(0, 255), 'application/pdf', stored.storageKey, hash, 'processing', now).run()
+  if (duplicate?.status === 'processing') {
+    const expired = new Date(Date.now() - 120_000).toISOString()
+    const claim = await env.DB.prepare(`UPDATE documents SET processed_at = ?1
+      WHERE id = ?2 AND processing_status = 'processing' AND COALESCE(processed_at, created_at) < ?3`)
+      .bind(now, documentId, expired).run()
+    if (!claim.meta.changes) {
+      await rememberUpload(env, principal, idempotencyKey, duplicate, now)
+      return duplicate
+    }
+  } else if (duplicate) {
+    const claim = await env.DB.prepare(`UPDATE documents SET processing_status = 'processing', processing_error = NULL, processed_at = ?1
+      WHERE id = ?2 AND processing_status = 'failed'`).bind(now, documentId).run()
+    if (!claim.meta.changes) return (await existingResponse(env, courseId, hash, storage))!
+  } else {
+    const insert = await env.DB.prepare(`INSERT OR IGNORE INTO documents
+      (id, course_id, original_filename, mime_type, storage_key, file_hash, processing_status, created_at, processed_at)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'processing', ?7, ?7)`)
+      .bind(documentId, courseId, file.name.slice(0, 255), 'application/pdf', stored.storageKey, hash, now).run()
+    if (!insert.meta.changes) {
+      const winner = await existingResponse(env, courseId, hash, storage)
+      if (!winner) throw new DocumentProcessingError('UPLOAD_CONFLICT', 'Please retry this upload.', 409)
+      await rememberUpload(env, principal, idempotencyKey, winner, now)
+      return winner
+    }
+  }
   try {
+    await rememberUpload(env, principal, idempotencyKey, { documentId, courseId, status: 'processing', chapters: [] }, now)
+    await storage.put(storageKey, bytes, file.name, principal.userId, documentId)
     const extraction = await extractPdf(bytes)
     const chapters = await outlineWithGemini(extraction, env.GEMINI_API_KEY)
     const chapterIds = chapters.map(() => crypto.randomUUID())
@@ -166,7 +232,9 @@ export async function handleDocumentUpload(request: Request, env: DocumentEnv, p
     })
     statements.push(env.DB.prepare('UPDATE documents SET processing_status = \'ready\', processed_at = ?1, processing_error = NULL WHERE id = ?2').bind(new Date().toISOString(), documentId))
     const response = { documentId, courseId, status: 'ready', chapters: chapters.map((chapter, index) => ({ id: chapterIds[index], title: chapter.title, summary: chapter.summary, learningObjective: chapter.learningObjective, order: index })), storage: stored.mode, originalRetained: stored.originalRetained }
-    if (idempotencyKey) statements.push(env.DB.prepare('INSERT INTO idempotency_keys (user_id, operation, key, response_status, response_body, created_at) VALUES (?1, \'document_upload\', ?2, 201, ?3, ?4)').bind(principal.userId, idempotencyKey, JSON.stringify(response), now))
+    if (idempotencyKey) statements.push(env.DB.prepare(`UPDATE idempotency_keys SET response_status = 201, response_body = ?1
+      WHERE user_id = ?2 AND operation = 'document_upload' AND key = ?3`)
+      .bind(JSON.stringify(response), principal.userId, idempotencyKey))
     await env.DB.batch(statements)
     return response
   } catch (error) {

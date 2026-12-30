@@ -20,7 +20,7 @@ import {
   type SessionRow,
 } from './security'
 import { getLearningSession, handleLearning, learningError } from './learning'
-import { analyzeMaterial, deleteDocument, documentError, getDocumentFile, handleDocumentUpload } from './documents'
+import { analyzeMaterial, deleteDocument, documentError, DocumentProcessingError, getDocumentFile, getUploadStatus, handleDocumentUpload } from './documents'
 import { getCatalog } from './catalog'
 
 export interface Env {
@@ -63,6 +63,7 @@ function corsHeaders(request: Request, env: Env): Headers {
   }
   headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key')
   headers.set('Access-Control-Allow-Methods', 'DELETE, GET, POST, OPTIONS')
+  headers.set('Access-Control-Expose-Headers', 'X-Request-Id')
   return headers
 }
 
@@ -184,7 +185,18 @@ export default {
       if (request.method === 'POST' && url.pathname === '/api/documents/upload') {
         const principal = await currentPrincipal(request, env)
         if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
-        return withCors(json(await handleDocumentUpload(request, env, principal, request.headers.get('Idempotency-Key') ?? undefined), { status: 201 }, id), request, env)
+        const result = await handleDocumentUpload(request, env, principal, request.headers.get('Idempotency-Key') ?? undefined)
+        return withCors(json(result, { status: result.status === 'processing' ? 202 : 201 }, id), request, env)
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/documents/upload-status') {
+        const principal = await currentPrincipal(request, env)
+        if (!principal) return withCors(errorResponse('UNAUTHORIZED', 'Authentication required', 401, id), request, env)
+        const key = url.searchParams.get('key')
+        if (!key || key.length > 200) return withCors(errorResponse('BAD_REQUEST', 'A valid upload key is required', 400, id), request, env)
+        const result = await getUploadStatus(env, principal, key)
+        if (!result) return withCors(errorResponse('NOT_FOUND', 'Upload not found', 404, id), request, env)
+        return withCors(json(result, { status: 200 }, id), request, env)
       }
 
       if (request.method === 'POST' && url.pathname === '/api/analyze-material') {
@@ -238,11 +250,12 @@ export default {
       const message = error instanceof Error ? error.message : 'Unexpected server error'
       const learningFailure = learningError(error)
       const documentFailure = documentError(error)
-      const isDocumentError = /PDF|document|course|chapter|R2|FILE_REQUIRED|processing|Gemini chapter|retained/i.test(message) || (error instanceof Error && error.name === 'PdfExtractionError')
+      const isDocumentError = error instanceof DocumentProcessingError || /PDF|document|course|chapter|R2|FILE_REQUIRED|processing|Gemini chapter|retained/i.test(message) || (error instanceof Error && error.name === 'PdfExtractionError')
       const isLearningError = /operation is invalid|stage is invalid|context is required|message is required|attempt is required|chapterId|sessionId|mode is invalid|selectedSources|previousAttempts|learningHistory|Chapter not found|Learning service/i.test(message) || (error instanceof Error && error.name === 'GeminiError')
       const code = isDocumentError ? documentFailure.code : isLearningError ? learningFailure.code : (/Content-Type|displayName|JSON/i.test(message) ? 'BAD_REQUEST' : 'INTERNAL_ERROR')
       const status = isDocumentError ? documentFailure.status : isLearningError ? learningFailure.status : (code === 'BAD_REQUEST' ? 400 : 500)
       const publicMessage = isDocumentError ? documentFailure.message : isLearningError ? learningFailure.message : (code === 'BAD_REQUEST' ? message : 'Request could not be completed')
+      console.error(JSON.stringify({ requestId: id, method: request.method, path: new URL(request.url).pathname, status, code }))
       return withCors(errorResponse(code, publicMessage, status, id), request, env)
     }
   },

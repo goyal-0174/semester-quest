@@ -14,7 +14,10 @@ class Statement {
     return null
   }
   async all<T>() { return { results: (this.db.chapters ?? []) as T[] } }
-  async run() { this.db.runs.push(this); return { success: true } }
+  async run() {
+    this.db.runs.push(this)
+    return { success: true, meta: { changes: this.sql.includes('COALESCE(processed_at, created_at)') ? 0 : 1 } }
+  }
 }
 
 class FakeDb {
@@ -81,13 +84,14 @@ test('persists Gemini chapters, page chunks, buildings, and a ready document', a
     assert.equal(result.courseId, 'course-1')
     assert.equal(result.chapters.length, 1)
     assert.match(result.chapters[0].id, /^[0-9a-f-]{36}$/)
-    assert.ok(db.runs.some((statement) => statement.sql.includes('INSERT INTO documents')))
+    assert.ok(db.runs.some((statement) => statement.sql.includes('INTO documents')))
     const sql = db.batches.flat().map((statement) => statement.sql).join('\n')
     assert.match(sql, /INSERT INTO chapters/)
     assert.match(sql, /INSERT INTO document_chunks/)
     assert.match(sql, /INSERT INTO buildings/)
     assert.match(sql, /processing_status = 'ready'/)
-    assert.match(sql, /INSERT INTO idempotency_keys/)
+    assert.ok(db.runs.some((statement) => statement.sql.includes('INTO idempotency_keys')))
+    assert.match(sql, /UPDATE idempotency_keys/)
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -102,7 +106,7 @@ test('processes a PDF without R2 and records extracted-only storage', async () =
     assert.equal(result.status, 'ready')
     assert.equal(result.storage, 'extracted_only')
     assert.equal(result.originalRetained, false)
-    const insert = db.runs.find((statement) => statement.sql.includes('INSERT INTO documents'))
+  const insert = db.runs.find((statement) => statement.sql.includes('INTO documents'))
     assert.equal(insert?.values[4], null)
   } finally {
     globalThis.fetch = originalFetch
@@ -112,13 +116,19 @@ test('processes a PDF without R2 and records extracted-only storage', async () =
 test('returns an existing processing document without a second insert', async () => {
   const db = new FakeDb(); const bucket = new FakeBucket(); db.document = { id: 'document-1', processing_status: 'processing', storage_key: 'users/user-1/documents/document-1.pdf' }
   const result = await handleDocumentUpload(request(new Uint8Array([1, 2, 3]), 'same.pdf', 'application/pdf'), env(db, bucket), principal)
-  assert.deepEqual(result, { documentId: 'document-1', courseId: 'course-1', status: 'processing', chapters: [], storage: 'r2', originalRetained: true })
+  assert.deepEqual(result, { documentId: 'document-1', courseId: 'course-1', status: 'processing', chapters: [], processingError: null, storage: 'r2', originalRetained: true })
   assert.equal(bucket.objects.size, 0)
   assert.equal(db.batches.flat().filter((statement) => statement.sql.includes('INSERT INTO documents')).length, 0)
 })
 
 test('replays a successful idempotency response without reading the file', async () => {
-  const db = new FakeDb(); db.idempotency = { response_body: JSON.stringify({ documentId: 'document-1', courseId: 'course-1', status: 'ready', chapters: [{ id: 'chapter-1' }] }) }
+  const db = new FakeDb()
+  db.idempotency = { response_body: JSON.stringify({ documentId: 'document-1', courseId: 'course-1', status: 'ready', chapters: [{ id: 'chapter-1' }] }) }
+  db.document = { id: 'document-1', course_id: 'course-1', file_hash: 'hash', processing_status: 'ready', storage_key: null }
+  db.chapters = [{ id: 'chapter-1', title: 'Chapter', summary: '', learning_objective: '', order_index: 0 }]
   const result = await handleDocumentUpload(request(new Uint8Array([1, 2, 3]), 'same.pdf'), env(db), principal, 'retry-1')
-  assert.deepEqual(result, { documentId: 'document-1', courseId: 'course-1', status: 'ready', chapters: [{ id: 'chapter-1' }] })
+  assert.equal(result.documentId, 'document-1')
+  assert.equal(result.status, 'ready')
+  assert.equal(result.chapters[0].id, 'chapter-1')
+  assert.equal(db.runs.length, 0)
 })

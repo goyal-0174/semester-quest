@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, Compass, Eye, FilePlus2, Menu, PanelLeftClose, PanelLeftOpen, Send, Settings, Users, X } from 'lucide-react'
 import { ChapterLearningWorkspace } from '@/components/hud/ChapterLearningWorkspace'
 import { INITIAL_SUBJECT_ISLANDS, advanceChapterMilestone, hasDemonstratedEvidence } from '@/data/archipelagoData'
 import { authenticatedFetch, ensureAuthenticated } from '@/services/auth'
+import { uploadDocument, type UploadResult } from '@/services/documentUpload'
 import type { CameraFocusTarget, ChapterBuilding, SubjectId, SubjectIsland } from '@/types/archipelago'
 
 type Page = 'home' | 'subject' | 'insights' | 'squad' | 'settings'
@@ -22,6 +23,35 @@ type CatalogChapter = {
   order: number
   building?: { architecture: string | null; localPosition: [number, number, number]; state: string | null; stage: number; revisionPriority: number; needsRevision: boolean; recommendedActivity: string }
   progress?: { recallScore: number | null; teachBackScore: number | null; applicationScore: number | null; openRevision: { reason: string; priority: number } | null }
+}
+
+const SUBJECT_ASSIGNMENTS = 'semester-quest.chapter-subjects'
+function chapterSubjects(): Record<string, SubjectId> {
+  try { return JSON.parse(localStorage.getItem(SUBJECT_ASSIGNMENTS) ?? '{}') as Record<string, SubjectId> } catch { return {} }
+}
+
+async function fetchCatalogChapters(): Promise<CatalogChapter[]> {
+  const backendOrigin = import.meta.env.VITE_GEMINI_BACKEND_URL?.replace(/\/$/, '') ?? ''
+  await ensureAuthenticated(backendOrigin)
+  const response = await authenticatedFetch(`${backendOrigin}/api/catalog`)
+  if (!response.ok) throw new Error(`Catalog request failed (HTTP ${response.status})`)
+  const body = await response.json() as { semesters?: Array<{ courses: Array<{ chapters: CatalogChapter[] }> }> }
+  return body.semesters?.flatMap((semester) => semester.courses.flatMap((course) => course.chapters)) ?? []
+}
+
+function mergeCatalog(previous: SubjectIsland[], chapters: CatalogChapter[]): SubjectIsland[] {
+  const assignments = chapterSubjects()
+  const byId = new Map(chapters.map((chapter) => [chapter.id, chapter]))
+  const existing = new Set(previous.flatMap((island) => island.chapters.map((chapter) => chapter.id)))
+  return previous.map((island) => {
+    const updated = island.chapters.map((chapter, index) => {
+      const saved = byId.get(chapter.id)
+      return saved ? catalogChapterToBuilding(saved, island.id, index) : chapter
+    })
+    const added = chapters.filter((chapter) => !existing.has(chapter.id) && (assignments[chapter.id] ?? 'econometrics') === island.id)
+      .map((chapter, index) => catalogChapterToBuilding(chapter, island.id, updated.length + index))
+    return { ...island, chapters: [...updated, ...added] }
+  })
 }
 
 function catalogChapterToBuilding(chapter: CatalogChapter, subjectId: SubjectId, index: number): ChapterBuilding {
@@ -58,7 +88,8 @@ export function SemesterQuestApp() {
   const [uploadingMaterial, setUploadingMaterial] = useState(false)
   const [uploadError, setUploadError] = useState('')
   const [uploadedMaterial, setUploadedMaterial] = useState('')
-  const [detectedChapters, setDetectedChapters] = useState<string[]>([])
+  const [uploadPreview, setUploadPreview] = useState<UploadResult | null>(null)
+  const uploadSelection = useRef<{ file: File; key: string } | null>(null)
   const [squadText, setSquadText] = useState('')
   const [posts, setPosts] = useState<string[]>(['In an AD–AS shock, which assumption makes the short run differ from the long run?'])
   const [joined, setJoined] = useState(true)
@@ -86,26 +117,16 @@ export function SemesterQuestApp() {
     let cancelled = false
     const hydrate = async () => {
       try {
-        const backendOrigin = import.meta.env.VITE_GEMINI_BACKEND_URL?.replace(/\/$/, '') ?? ''
-        await ensureAuthenticated(backendOrigin)
-        const response = await authenticatedFetch(`${backendOrigin}/api/catalog`)
-        if (!response.ok) return
-        const body = await response.json() as { semesters?: Array<{ courses: Array<{ chapters: CatalogChapter[] }> }> }
+        const chapters = await fetchCatalogChapters()
         if (cancelled) return
-        const chapters = body.semesters?.flatMap((semester) => semester.courses.flatMap((course) => course.chapters)) ?? []
-        setIslands((previous) => {
-          const existing = new Set(previous.flatMap((island) => island.chapters.map((chapter) => chapter.id)))
-          const generated = chapters.filter((chapter) => !existing.has(chapter.id)).map((chapter, index) => catalogChapterToBuilding(chapter, subjectId, index))
-          if (!generated.length) return previous
-          return previous.map((island) => island.id === subjectId ? { ...island, chapters: [...island.chapters, ...generated] } : island)
-        })
+        setIslands((previous) => mergeCatalog(previous, chapters))
       } catch {
         // The static prototype world remains available when the optional catalog is unavailable.
       }
     }
     void hydrate()
     return () => { cancelled = true }
-  }, [subjectId])
+  }, [])
   const moveCamera = (target: CameraFocusTarget) => { setFocusTarget(target); setFocusNonce((value) => value + 1) }
   const openSubject = (id: SubjectId) => { setChapterId(null); setSubjectId(id); setPage('subject'); moveCamera({ kind: 'island', subjectId: id }) }
   const openObservatory = (id: SubjectId) => { setChapterId(null); setSubjectId(id); setPage('subject'); moveCamera({ kind: 'observatory', subjectId: id }) }
@@ -118,52 +139,58 @@ export function SemesterQuestApp() {
   }
   const milestone = (id: string, stage: 'recall' | 'teach_back' | 'application' | 'prove_it') => setIslands((prev) => prev.map((island) => ({ ...island, chapters: island.chapters.map((chapter) => chapter.id === id ? advanceChapterMilestone(chapter, stage) : chapter) })))
   const nav = (target: Page) => { setChapterId(null); setPage(target); if (target === 'home') moveCamera({ kind: 'archipelago' }) }
-  const handleMaterialUpload = (file: File) => {
-    setUploadError('')
-    setDetectedChapters([])
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      setUploadError('Only PDF files are supported for this release.')
-      setUploadedMaterial('')
-      return
-    }
-    setUploadedMaterial(file.name)
-  }
-  const uploadMaterial = async () => {
-    const input = document.querySelector<HTMLInputElement>('#semester-quest-upload')
-    const file = input?.files?.[0]
-    if (!file || uploadingMaterial) return
+  const runMaterialUpload = async (file: File, key: string) => {
     setUploadingMaterial(true)
     setUploadError('')
+    setUploadPreview(null)
     try {
-      const form = new FormData()
-      form.append('file', file)
-      form.append('semester', semester)
-      form.append('courseName', file.name.replace(/\.pdf$/i, ''))
-      const backendOrigin = import.meta.env.VITE_GEMINI_BACKEND_URL?.replace(/\/$/, '') ?? ''
-      await ensureAuthenticated(backendOrigin)
-      const response = await authenticatedFetch(`${backendOrigin}/api/documents/upload`, {
-        method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: form,
-      })
-      const body = await response.json() as { chapters?: Array<{ id: string; title: string; summary: string; order: number }>; error?: { message?: string } }
-      if (!response.ok) throw new Error(body.error?.message || `Upload failed (${response.status})`)
-      const chapters = body.chapters ?? []
-      const generated: ChapterBuilding[] = chapters.map((chapter, index) => ({
-        id: chapter.id, subjectId, name: chapter.title, shortCode: `G${String(index + 1).padStart(2, '0')}`,
-        topicSummary: chapter.summary, state: 'dashed_ghost', stage: 0,
-        architecture: (['library', 'laboratory', 'research_center', 'spire_tower', 'modern_glass'] as const)[index % 5],
-        localPosition: [((index % 5) - 2) * 2.4, 0, Math.floor(index / 5) * 2.4], rotationY: 0,
-        recallScore: null, explanationScore: null, applicationScore: null, lastAssessed: 'Not yet assessed',
-        nextReassessment: 'After first learning session', attentionReason: 'Newly imported chapter', repeatedMistakes: [],
-        recommendedActivity: 'Start with source-free recall.', revisionPriority: 0, needsRevision: false,
-        learningPrompt: { recallPrompt: `What do you already know about ${chapter.title}?`, recallHint: 'Begin without looking at the source.', teachBackPrompt: `Explain ${chapter.title} in your own words.`, applicationPrompt: `Apply the main idea from ${chapter.title} to a new example.`, expectedKeywords: [] },
-      }))
-      setIslands((previous) => previous.map((island) => island.id === subjectId ? { ...island, chapters: [...island.chapters, ...generated] } : island))
-      setDetectedChapters(generated.map((chapter) => chapter.name))
+      const result = await uploadDocument(file, semester, key)
+      setUploadPreview(result)
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : 'The PDF could not be processed.')
     } finally {
       setUploadingMaterial(false)
     }
+  }
+
+  const handleMaterialUpload = (file: File) => {
+    setUploadError('')
+    setUploadPreview(null)
+    uploadSelection.current = null
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setUploadError('Only PDF files are supported for this release.')
+      setUploadedMaterial('')
+      return
+    }
+    const key = crypto.randomUUID()
+    uploadSelection.current = { file, key }
+    setUploadedMaterial(file.name)
+    void runMaterialUpload(file, key)
+  }
+
+  const createBuildings = () => {
+    if (!uploadPreview || uploadPreview.status !== 'ready') return
+    const generated = uploadPreview.chapters.map((chapter, index) => catalogChapterToBuilding(chapter, subjectId, index))
+    try {
+      const assignments = chapterSubjects()
+      generated.forEach((chapter) => { assignments[chapter.id] = subjectId })
+      localStorage.setItem(SUBJECT_ASSIGNMENTS, JSON.stringify(assignments))
+    } catch { /* The catalog still restores to the default subject when storage is unavailable. */ }
+    setIslands((previous) => previous.map((island) => {
+      if (island.id !== subjectId) return island
+      const existing = new Set(island.chapters.map((chapter) => chapter.id))
+      return { ...island, chapters: [...island.chapters, ...generated.filter((chapter) => !existing.has(chapter.id))] }
+    }))
+    setSetupOpen(false)
+    setUploadPreview(null)
+    setUploadedMaterial('')
+    uploadSelection.current = null
+    openSubject(subjectId)
+  }
+  const refreshSavedProgress = () => {
+    void fetchCatalogChapters().then((chapters) => setIslands((previous) => mergeCatalog(previous, chapters))).catch(() => {
+      // The learning response remains saved; a later refresh restores the catalog.
+    })
   }
 
   return <main className={`sq-app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`} id="main-content">
@@ -223,9 +250,31 @@ export function SemesterQuestApp() {
     </div>
     </Suspense>
     </div>
-    {setupOpen && <section className="setup-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="setup-title"><div className="setup-modal"><button className="setup-close" onClick={() => setSetupOpen(false)} aria-label="Close setup"><X size={18}/></button><p className="eyebrow">NEW ISLAND / SUBJECT</p><h2 id="setup-title">Turn a book into a learning island.</h2><p className="setup-copy">Upload a PDF. The private Worker stores it, extracts readable pages, and asks Gemini to identify chapters from the actual content.</p><label className="upload-drop"><FilePlus2 size={20}/><span>{uploadedMaterial || 'Choose a PDF study material'}</span><input id="semester-quest-upload" type="file" accept="application/pdf,.pdf" onChange={(event) => { const file = event.target.files?.[0]; if (file) handleMaterialUpload(file) }}/></label>{uploadError && <p role="alert" className="setup-copy">{uploadError}</p>}{detectedChapters.length > 0 && <div className="detected-chapters"><b>{detectedChapters.length} generated chapter records</b>{detectedChapters.map((chapter, index) => <label key={`${chapter}-${index}`}><input type="checkbox" checked readOnly/> <span>{index + 1}. {chapter}</span></label>)}</div>}<div className="setup-actions"><button className="secondary-action" onClick={() => setSetupOpen(false)}>Cancel</button><button className="primary-action" disabled={!uploadedMaterial || uploadingMaterial} onClick={uploadMaterial}>{uploadingMaterial ? 'Processing…' : 'Create buildings'} <ArrowRight size={14}/></button></div></div></section>}
+    {setupOpen && <section className="setup-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+      <div className="setup-modal">
+        <button className="setup-close" disabled={uploadingMaterial} onClick={() => { setSetupOpen(false); setUploadPreview(null); setUploadedMaterial(''); setUploadError(''); uploadSelection.current = null }} aria-label="Close setup"><X size={18}/></button>
+        <p className="eyebrow">NEW ISLAND / SUBJECT</p>
+        <h2 id="setup-title">Turn a book into a learning island.</h2>
+        <p className="setup-copy">Upload a PDF. The private Worker stores it, extracts readable pages, and asks Gemini to identify chapters from the actual content.</p>
+        <label className="upload-drop"><FilePlus2 size={20}/><span>{uploadedMaterial || 'Choose a PDF study material'}</span>
+          <input id="semester-quest-upload" type="file" accept="application/pdf,.pdf" disabled={uploadingMaterial} onChange={(event) => { const file = event.target.files?.[0]; if (file) handleMaterialUpload(file) }}/>
+        </label>
+        {uploadingMaterial && <p role="status" className="setup-copy">Uploading, extracting pages and generating chapters with Gemini…</p>}
+        {uploadError && <p role="alert" className="setup-copy">{uploadError}</p>}
+        {uploadPreview && <div className="detected-chapters">
+          <b>Upload and generation saved · {uploadPreview.chapters.length} chapter records</b>
+          {uploadPreview.chapters.map((chapter, index) => <label key={chapter.id}><input type="checkbox" checked readOnly/> <span>{index + 1}. {chapter.title}</span></label>)}
+          <p className="setup-copy">Create buildings to show these saved chapters on the Semester Map.</p>
+        </div>}
+        <div className="setup-actions">
+          <button className="secondary-action" disabled={uploadingMaterial} onClick={() => { setSetupOpen(false); setUploadPreview(null); setUploadedMaterial(''); setUploadError(''); uploadSelection.current = null }}>Cancel</button>
+          {uploadError && uploadSelection.current && <button className="secondary-action" disabled={uploadingMaterial} onClick={() => { const selection = uploadSelection.current; if (selection) void runMaterialUpload(selection.file, selection.key) }}>Retry upload</button>}
+          <button className="primary-action" disabled={!uploadPreview || uploadingMaterial} onClick={createBuildings}>Create buildings <ArrowRight size={14}/></button>
+        </div>
+      </div>
+    </section>}
     <footer className="sq-footer"><span>Semester Quest</span><span>Evidence before elevation.</span><button onClick={()=>nav('settings')}><Settings size={14}/> Preferences</button></footer>
     </div>
-    {selected && <ChapterLearningWorkspace key={`${selected.chapter.id}-${chapterMode}`} chapter={selected.chapter} island={selected.island} mode={chapterMode} onClose={()=>{setChapterId(null);moveCamera(page==='home'&&!isCompact?{kind:'archipelago'}:{kind:'island',subjectId:selected.island.id})}} onMilestoneCompleted={milestone}/>}
+    {selected && <ChapterLearningWorkspace key={`${selected.chapter.id}-${chapterMode}`} chapter={selected.chapter} island={selected.island} mode={chapterMode} onClose={()=>{setChapterId(null);moveCamera(page==='home'&&!isCompact?{kind:'archipelago'}:{kind:'island',subjectId:selected.island.id})}} onMilestoneCompleted={milestone} onProgressSaved={refreshSavedProgress}/>}
   </main>
 }

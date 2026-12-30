@@ -129,7 +129,7 @@ export async function persistResult(env: LearningEnv, principal: SessionPrincipa
   const evaluationId = crypto.randomUUID()
   const studentText = request.message ?? request.attempt ?? null
   const sourceReferences = result.evaluation.evidence.map((evidence) => ({ evidence }))
-  const nextActivity = result.evaluation.status === 'failed' ? request.stage : request.mode === 'prove_it' ? 'completed' : request.stage === 'recall' ? 'teach_back' : request.stage === 'teach_back' ? 'application' : 'completed'
+  const nextActivity = result.evaluation.status !== 'successful' ? request.stage : request.mode === 'prove_it' ? 'completed' : request.stage === 'recall' ? 'teach_back' : request.stage === 'teach_back' ? 'application' : 'completed'
   const nextState = result.evaluation.status === 'failed' && (result.evaluation.score ?? 0) < 60 ? 'needs_revision' : nextActivity === 'completed' ? 'completed' : 'active'
   const statements: D1PreparedStatement[] = [
     env.DB.prepare('INSERT INTO learning_turns (id, session_id, sequence_number, activity, student_text, assistant_text, source_references_json, created_at) SELECT ?1, ?2, COALESCE(MAX(sequence_number), -1) + 1, ?3, ?4, ?5, ?6, ?7 FROM learning_turns WHERE session_id = ?2').bind(turnId, session.id, request.stage, studentText, result.text, JSON.stringify(sourceReferences), now),
@@ -140,8 +140,20 @@ export async function persistResult(env: LearningEnv, principal: SessionPrincipa
     statements.push(env.DB.prepare('INSERT INTO learning_evidence (id, user_id, chapter_id, session_id, evidence_type, score, confidence, demonstrated, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)').bind(crypto.randomUUID(), principal.userId, request.chapterId, session.id, result.evaluation.stage, result.evaluation.score, result.evaluation.confidence, result.evaluation.status === 'successful' ? 1 : 0, now))
     if (result.evaluation.status === 'failed' || result.evaluation.score < 60) {
       statements.push(env.DB.prepare('INSERT INTO revision_flags (id, user_id, chapter_id, reason, priority, status, created_at) SELECT ?1, ?2, ?3, ?4, ?5, \'open\', ?6 WHERE NOT EXISTS (SELECT 1 FROM revision_flags WHERE user_id = ?2 AND chapter_id = ?3 AND status = \'open\')').bind(crypto.randomUUID(), principal.userId, request.chapterId, result.evaluation.feedback || 'Additional retrieval practice is recommended.', Math.max(40, 100 - result.evaluation.score), now))
-    } else {
+    } else if (result.evaluation.status === 'successful') {
       statements.push(env.DB.prepare('UPDATE revision_flags SET status = \'cleared\', cleared_at = ?1 WHERE user_id = ?2 AND chapter_id = ?3 AND status = \'open\'').bind(now, principal.userId, request.chapterId))
+    }
+    if (request.operation === 'tutor_response' && result.evaluation.status !== 'pending') {
+      const failed = result.evaluation.status === 'failed'
+      const stage = request.mode === 'prove_it' ? 5 : request.stage === 'recall' ? 2 : request.stage === 'teach_back' ? 3 : 4
+      statements.push(env.DB.prepare(`UPDATE buildings SET stage = MAX(stage, ?1),
+        state = CASE WHEN ?2 = 1 THEN 'fading' WHEN ?3 = 1 THEN 'solid'
+          WHEN state = 'solid' THEN state ELSE 'under_construction' END,
+        needs_revision = ?2, revision_priority = ?4, recommended_activity = ?5, updated_at = ?6
+        WHERE chapter_id = ?7`)
+        .bind(failed ? 0 : stage, failed ? 1 : 0, !failed && request.mode === 'prove_it' ? 1 : 0,
+          failed ? Math.max(40, 100 - result.evaluation.score) : 15,
+          failed ? 'Review the feedback and try again.' : 'Continue with the next learning activity.', now, request.chapterId))
     }
   }
   const response = { sessionId: session.id, turnId, text: result.text, evaluation: result.evaluation, modelVersion: result.modelVersion }

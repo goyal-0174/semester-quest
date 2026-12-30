@@ -143,7 +143,7 @@ export async function getCatalog(env: { DB: D1Database }, principal: SessionPrin
     FROM semesters
     JOIN courses ON courses.semester_id = semesters.id
     LEFT JOIN documents ON documents.course_id = courses.id
-    LEFT JOIN chapters ON chapters.course_id = courses.id
+    LEFT JOIN chapters ON chapters.course_id = courses.id AND chapters.document_id = documents.id
     LEFT JOIN buildings ON buildings.chapter_id = chapters.id
     WHERE semesters.user_id = ?1
     ORDER BY semesters.label, courses.name, documents.created_at, chapters.order_index`).bind(principal.userId).all<CatalogRow>()
