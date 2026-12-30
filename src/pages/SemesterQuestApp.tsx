@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, Check, Compass, Eye, Fi
 import { ChapterLearningWorkspace } from '@/components/hud/ChapterLearningWorkspace'
 import { INITIAL_SUBJECT_ISLANDS, advanceChapterMilestone, hasDemonstratedEvidence } from '@/data/archipelagoData'
 import { authenticatedFetch, ensureAuthenticated } from '@/services/auth'
-import { uploadDocument, type UploadResult } from '@/services/documentUpload'
+import { uploadDocument, type UploadResult, type UploadStage } from '@/services/documentUpload'
 import type { CameraFocusTarget, ChapterBuilding, SubjectId, SubjectIsland } from '@/types/archipelago'
 
 type Page = 'home' | 'subject' | 'insights' | 'squad' | 'settings'
@@ -86,6 +86,7 @@ export function SemesterQuestApp() {
   const [recentConversations, setRecentConversations] = useState<string[]>([])
   const [setupOpen, setSetupOpen] = useState(false)
   const [uploadingMaterial, setUploadingMaterial] = useState(false)
+  const [uploadStage, setUploadStage] = useState('')
   const [uploadError, setUploadError] = useState('')
   const [uploadedMaterial, setUploadedMaterial] = useState('')
   const [uploadPreview, setUploadPreview] = useState<UploadResult | null>(null)
@@ -139,15 +140,25 @@ export function SemesterQuestApp() {
   }
   const milestone = (id: string, stage: 'recall' | 'teach_back' | 'application' | 'prove_it') => setIslands((prev) => prev.map((island) => ({ ...island, chapters: island.chapters.map((chapter) => chapter.id === id ? advanceChapterMilestone(chapter, stage) : chapter) })))
   const nav = (target: Page) => { setChapterId(null); setPage(target); if (target === 'home') moveCamera({ kind: 'archipelago' }) }
+  const uploadStageText = (stage: UploadStage, detail?: string) => {
+    if (detail) return detail
+    if (stage === 'authenticating') return 'Checking your guest session…'
+    if (stage === 'uploading') return 'Uploading the PDF and extracting its pages…'
+    if (stage === 'checking') return 'Connection interrupted. Checking whether the upload was saved…'
+    return 'Gemini is generating chapters from the extracted pages…'
+  }
   const runMaterialUpload = async (file: File, key: string) => {
     setUploadingMaterial(true)
     setUploadError('')
     setUploadPreview(null)
+    setUploadStage('Preparing upload…')
     try {
-      const result = await uploadDocument(file, semester, key)
+      const result = await uploadDocument(file, semester, key, { onStage: (stage, detail) => setUploadStage(uploadStageText(stage, detail)) })
       setUploadPreview(result)
+      setUploadStage('')
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : 'The PDF could not be processed.')
+      setUploadStage('')
     } finally {
       setUploadingMaterial(false)
     }
@@ -156,6 +167,7 @@ export function SemesterQuestApp() {
   const handleMaterialUpload = (file: File) => {
     setUploadError('')
     setUploadPreview(null)
+    setUploadStage('')
     uploadSelection.current = null
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
       setUploadError('Only PDF files are supported for this release.')
@@ -259,7 +271,7 @@ export function SemesterQuestApp() {
         <label className="upload-drop"><FilePlus2 size={20}/><span>{uploadedMaterial || 'Choose a PDF study material'}</span>
           <input id="semester-quest-upload" type="file" accept="application/pdf,.pdf" disabled={uploadingMaterial} onChange={(event) => { const file = event.target.files?.[0]; if (file) handleMaterialUpload(file) }}/>
         </label>
-        {uploadingMaterial && <p role="status" className="setup-copy">Uploading, extracting pages and generating chapters with Gemini…</p>}
+        {uploadingMaterial && <p role="status" className="setup-copy">{uploadStage || 'Uploading, extracting pages and generating chapters with Gemini…'}</p>}
         {uploadError && <p role="alert" className="setup-copy">{uploadError}</p>}
         {uploadPreview && <div className="detected-chapters">
           <b>Upload and generation saved · {uploadPreview.chapters.length} chapter records</b>
@@ -267,8 +279,8 @@ export function SemesterQuestApp() {
           <p className="setup-copy">Create buildings to show these saved chapters on the Semester Map.</p>
         </div>}
         <div className="setup-actions">
-          <button className="secondary-action" disabled={uploadingMaterial} onClick={() => { setSetupOpen(false); setUploadPreview(null); setUploadedMaterial(''); setUploadError(''); uploadSelection.current = null }}>Cancel</button>
-          {uploadError && uploadSelection.current && <button className="secondary-action" disabled={uploadingMaterial} onClick={() => { const selection = uploadSelection.current; if (selection) void runMaterialUpload(selection.file, selection.key) }}>Retry upload</button>}
+          <button className="secondary-action" disabled={uploadingMaterial} onClick={() => { setSetupOpen(false); setUploadPreview(null); setUploadedMaterial(''); setUploadError(''); setUploadStage(''); uploadSelection.current = null }}>Cancel</button>
+          {uploadError && uploadSelection.current && <button className="secondary-action" disabled={uploadingMaterial} onClick={() => { const selection = uploadSelection.current; if (selection) void runMaterialUpload(selection.file, selection.key) }}>Retry upload (same upload, no duplicates)</button>}
           <button className="primary-action" disabled={!uploadPreview || uploadingMaterial} onClick={createBuildings}>Create buildings <ArrowRight size={14}/></button>
         </div>
       </div>

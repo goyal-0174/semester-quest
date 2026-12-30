@@ -21,6 +21,7 @@ import {
 } from './security'
 import { getLearningSession, handleLearning, learningError } from './learning'
 import { analyzeMaterial, deleteDocument, documentError, DocumentProcessingError, getDocumentFile, getUploadStatus, handleDocumentUpload } from './documents'
+import { PdfExtractionError } from './pdf/extractor'
 import { getCatalog } from './catalog'
 
 export interface Env {
@@ -250,8 +251,11 @@ export default {
       const message = error instanceof Error ? error.message : 'Unexpected server error'
       const learningFailure = learningError(error)
       const documentFailure = documentError(error)
-      const isDocumentError = error instanceof DocumentProcessingError || /PDF|document|course|chapter|R2|FILE_REQUIRED|processing|Gemini chapter|retained/i.test(message) || (error instanceof Error && error.name === 'PdfExtractionError')
-      const isLearningError = /operation is invalid|stage is invalid|context is required|message is required|attempt is required|chapterId|sessionId|mode is invalid|selectedSources|previousAttempts|learningHistory|Chapter not found|Learning service/i.test(message) || (error instanceof Error && error.name === 'GeminiError')
+      const isDocumentError = error instanceof DocumentProcessingError || error instanceof PdfExtractionError || (error instanceof Error && error.name === 'PdfExtractionError')
+      // Validate learning errors before the generic document pattern. Learning
+      // errors such as "Chapter not found" contain the word "chapter" and used
+      // to be misreported as document processing failures (HTTP 500).
+      const isLearningError = !isDocumentError && (/operation is invalid|stage is invalid|context is required|message is required|attempt is required|chapterId|sessionId|mode is invalid|selectedSources|previousAttempts|learningHistory|Chapter not found|Learning session not found|Learning service/i.test(message) || (error instanceof Error && error.name === 'GeminiError'))
       const code = isDocumentError ? documentFailure.code : isLearningError ? learningFailure.code : (/Content-Type|displayName|JSON/i.test(message) ? 'BAD_REQUEST' : 'INTERNAL_ERROR')
       const status = isDocumentError ? documentFailure.status : isLearningError ? learningFailure.status : (code === 'BAD_REQUEST' ? 400 : 500)
       const publicMessage = isDocumentError ? documentFailure.message : isLearningError ? learningFailure.message : (code === 'BAD_REQUEST' ? message : 'Request could not be completed')

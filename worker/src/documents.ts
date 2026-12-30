@@ -70,7 +70,9 @@ async function outlineWithGemini(extraction: PdfExtractionResult, apiKey: string
   if (!apiKey) throw new DocumentProcessingError('MISSING_GEMINI_SECRET', 'Document chapter generation is not configured.', 500)
   const pages = extraction.pages.map((page) => `PAGE ${page.pageNumber}\n${page.text}`).join('\n\n').slice(0, 100_000)
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 20_000)
+  // Gemini can take 20-40 seconds for real textbook PDFs, including one
+  // transient 503 retry. Keep the request inside Cloudflare's 100s limit.
+  const timer = setTimeout(() => controller.abort(), 45_000)
   try {
     const response = await fetchGeminiWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, signal: controller.signal,
