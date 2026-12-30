@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, ChevronRight, Lightbulb, RefreshCw, Send, Sparkles, X } from 'lucide-react'
 import { KNOWLEDGE_STATE_3D_META, STAGE_LABELS } from '@/data/archipelagoData'
 import type { ChapterBuilding, SubjectIsland } from '@/types/archipelago'
@@ -75,7 +75,7 @@ export function ChapterLearningWorkspace({ chapter, island, onClose, onMilestone
   const activeStageRef = useRef<LearningStage>('recall')
   activeStageRef.current = stage
   const meta = KNOWLEDGE_STATE_3D_META[chapter.state]
-  const provider: AdaptiveLearningProvider = createGeminiProvider('/api/learning', { mode, sessionId })
+  const provider: AdaptiveLearningProvider = useMemo(() => createGeminiProvider('/api/learning', { mode, sessionId }), [mode, sessionId])
   const prompt = mode === 'prove_it' || stage === 'recall' ? chapter.learningPrompt.recallPrompt : stage === 'teach_back' ? chapter.learningPrompt.teachBackPrompt : chapter.learningPrompt.applicationPrompt
   const checkpointOpen = Boolean(support || adaptive.lastNextAction === 'basic_checkpoint')
   const aiCopy = AI_COPY[ai.state]

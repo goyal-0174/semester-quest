@@ -54,6 +54,14 @@ test('maps an aborted fetch to a timeout error', async () => {
   await assert.rejects(() => callGemini(input, 'secret', async () => { throw new DOMException('aborted', 'AbortError') }), (error: unknown) => error instanceof GeminiError && error.code === 'TIMEOUT')
 })
 
+test('instructs Gemini to score out of 100 and evaluate tutor responses instead of returning pending', () => {
+  const prompt = buildPrompt(input)
+  assert.match(prompt, /integer from 0 to 100/)
+  assert.match(prompt, /Never use a 0-to-1 scale/)
+  assert.match(prompt, /never return "pending" for tutor_response/)
+  assert.match(prompt, /60 or higher means the learner met the stage goal/)
+})
+
 test('asks Gemini for a different explanation and a small checkpoint when the learner is stuck', () => {
   const prompt = buildPrompt({ ...input, operation: 'support_explanation', stage: 'recall', message: 'I am still stuck on this concept.', context: { previousAttempts: ['attempt 1', 'attempt 2'], adaptiveState: { supportAttempts: 1 } } })
   assert.match(prompt, /DIFFERENT way/)

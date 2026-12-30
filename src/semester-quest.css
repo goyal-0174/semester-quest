@@ -156,3 +156,56 @@
 @keyframes sq-confetti-fall{0%{opacity:0;transform:translate3d(0,-10px,0) rotate(0deg)}12%{opacity:1}100%{opacity:0;transform:translate3d(34px,88vh,0) rotate(560deg)}}
 @keyframes sq-celebration-in{0%{opacity:0;transform:translateY(16px) scale(.94)}100%{opacity:1;transform:translateY(0) scale(1)}}
 @media(prefers-reduced-motion:reduce){.sq-confetti{display:none}.sq-celebration-card{animation:none}}
+
+/* Personalised welcome screen */
+.sq-welcome{position:relative;isolation:isolate;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:clamp(24px,5vw,72px);overflow:hidden;background:radial-gradient(ellipse at 78% 12%,#e4eef1 0,transparent 32rem),radial-gradient(ellipse at 12% 88%,#efe9db 0,transparent 30rem),#f7f6f0;color:#202c32}
+.sq-welcome-arches{position:absolute;z-index:-1;inset:0;width:100%;height:100%;opacity:.55;pointer-events:none}
+.sq-welcome-arches path,.sq-welcome-arches line{fill:none;stroke:#b7c8c7;stroke-width:1.25;vector-effect:non-scaling-stroke}
+.sq-welcome-arches .fill-soft{fill:#fffefa}
+.sq-welcome-card{position:relative;width:min(580px,100%);padding:clamp(30px,5vw,52px);border:1px solid #d9e1dd;border-radius:24px 24px 20px 20px;background:#fffefaf2;box-shadow:0 1px 0 #fff,0 18px 0 -12px #e7e4da,0 34px 80px -28px #29423a3d;backdrop-filter:blur(8px);animation:sq-welcome-in .55s cubic-bezier(.2,.75,.25,1) both}
+.sq-welcome-card:before{content:"";position:absolute;left:24px;right:24px;top:10px;height:1px;background:linear-gradient(90deg,transparent,#cdd9d4,transparent)}
+.sq-welcome-mark{display:grid;place-items:center;width:48px;height:48px;margin-bottom:22px;border:1px solid #d3dfd8;border-radius:15px;background:#eef3ef;color:#315f4b}
+.sq-welcome-mark svg{width:28px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.sq-welcome-card h1{margin:12px 0 14px;font-family:var(--font-display);font-size:clamp(38px,6vw,56px);font-weight:600;line-height:1.02;letter-spacing:-.04em;color:#1f2d28}
+.sq-welcome-card h1 em{color:#52725f;font-style:normal}
+.sq-welcome-copy{max-width:430px;margin:0 0 28px;color:#66767a;font-size:14px;line-height:1.75}
+.sq-welcome-form label{display:block;margin-bottom:9px;color:#41564c;font-size:11px;font-weight:700;letter-spacing:.02em}
+.sq-welcome-field{display:flex;gap:10px}
+.sq-welcome-field input{flex:1;min-width:0;height:50px;padding:0 16px;border:1px solid #cbd7d1;border-radius:12px;background:#fff;color:#203028;font:inherit;font-size:15px;outline:none;transition:border-color .18s,box-shadow .18s}
+.sq-welcome-field input::placeholder{color:#9aa7a1}
+.sq-welcome-field input:focus{border-color:#6d917c;box-shadow:0 0 0 4px #dfeadf}
+.sq-welcome-field input[aria-invalid="true"]{border-color:#b65552;box-shadow:0 0 0 4px #f7e1df}
+.sq-welcome-continue{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:50px;padding:0 20px;border:0;border-radius:12px;background:#315f4b;color:#fffefa;font:inherit;font-size:12px;font-weight:750;cursor:pointer;box-shadow:0 7px 18px -8px #1b3e2d99;transition:background .18s,transform .18s}
+.sq-welcome-continue:hover{background:#284f3f;transform:translateY(-1px)}
+.sq-welcome-continue:active{transform:translateY(0)}
+.sq-welcome-error{margin:9px 0 0;color:#a33a38;font-size:11px;font-weight:650}
+.sq-welcome-note{margin:22px 0 0;color:#84918b;font-size:10px;line-height:1.6}
+@keyframes sq-welcome-in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes sq-app-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.sq-app-enter{animation:sq-app-enter .42s cubic-bezier(.2,.75,.25,1) both}
+@media(max-width:560px){.sq-welcome{padding:18px}.sq-welcome-card{padding:28px 22px;border-radius:20px}.sq-welcome-field{flex-direction:column}.sq-welcome-continue{width:100%}}
+
+/* Time-based home-page greeting */
+.home-greeting{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:0 16px 20px}
+.home-greeting h1{margin:8px 0 5px;font-family:var(--font-display);font-size:clamp(30px,4vw,44px);font-weight:600;line-height:1.05;letter-spacing:-.04em;color:#1f2d28}
+.home-greeting .lead{max-width:560px;margin:0;font-size:13px;line-height:1.65}
+.page-wrap:has(.home-greeting){padding-top:28px}
+@media(max-width:560px){.home-greeting{padding:0 3px 14px}.home-greeting h1{font-size:29px}.home-greeting .lead{font-size:12px}}
+
+/* Local display-name editing */
+.name-settings-form{margin:13px 0}
+.name-settings-form .field-label{margin:0}
+.name-settings-row{display:flex;gap:8px;margin-top:6px}
+.name-settings-row input{flex:1;min-width:0;height:37px;padding:0 10px;border:1px solid #dfe4df;border-radius:7px;background:#fdfdf9;color:#35443a;font:inherit;font-size:10px}
+.name-settings-row button{height:37px;padding:0 12px;border:1px solid #cfdacf;border-radius:7px;background:#f4f8f3;color:#315f4b;font-size:10px;font-weight:700;cursor:pointer}
+.name-settings-row button:disabled{opacity:.5;cursor:not-allowed}
+.name-settings-message{margin:7px 0 0;color:#3d6a4d;font-size:9px;font-weight:650}
+.name-settings-message.error{color:#a33a38}
+
+/* Honest provider status */
+.provider-panel .provider-detail{margin:9px 0 0;color:#66766f;font-size:10px;line-height:1.65}
+.provider-panel .provider-mock-note{margin-top:8px;padding-top:8px;border-top:1px solid #e6ebe5;color:#7a8780}
+.provider-status.provider-error{background:#fbefee;color:#9a3f3c}
+.provider-status.provider-error .status-dot{background:#c2524e}
+.gemini-badge-off{border-color:#ead9d3;background:#fbf3ef;color:#8c5347}
+@media(prefers-reduced-motion:reduce){.sq-welcome-card,.sq-app-enter{animation:none}}
